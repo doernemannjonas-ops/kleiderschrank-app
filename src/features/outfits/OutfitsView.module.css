@@ -1,0 +1,82 @@
+.view {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-3) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-5) var(--space-2);
+}
+
+.card {
+  display: block;
+  width: 100%;
+}
+
+.image {
+  display: flex;
+  justify-content: center;
+  border-radius: var(--radius-image);
+  background: var(--color-surface);
+}
+
+.caption {
+  display: grid;
+  justify-items: start;
+  padding-top: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.caption strong,
+.caption span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.caption strong {
+  font-weight: var(--weight-strong);
+}
+
+.caption span {
+  color: var(--color-muted);
+}
+
+.caption button {
+  font-weight: var(--weight-normal);
+}
+
+.empty {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  text-align: center;
+}
+
+.empty p {
+  margin-bottom: var(--space-3);
+  color: var(--color-muted);
+}
+
+@media (min-width: 900px) {
+  .view {
+    padding: var(--space-5) var(--space-5) var(--space-6);
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: var(--space-6) var(--space-4);
+  }
+}

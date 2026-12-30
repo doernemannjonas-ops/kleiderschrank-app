@@ -1,0 +1,38 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+  transition: opacity var(--duration);
+}
+
+.button:disabled {
+  opacity: 0.35;
+}
+
+.solid {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.outline {
+  border-color: var(--color-ink);
+}
+
+.text,
+.danger {
+  padding: 0;
+  border: 0;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.danger {
+  color: var(--color-danger);
+}

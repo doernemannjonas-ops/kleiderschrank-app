@@ -1,0 +1,73 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 15rem;
+  overflow: hidden;
+  background: var(--color-surface);
+  cursor: grab;
+  touch-action: none;
+}
+
+.stage:active {
+  cursor: grabbing;
+}
+
+.stage:focus-visible {
+  outline-offset: -2px;
+}
+
+.stage > [role='img'] {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.panel {
+  display: grid;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+
+.panel p {
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.fine {
+  display: flex;
+  align-items: center;
+  margin-right: calc(var(--space-3) * -1);
+}
+
+.fine span {
+  margin-right: auto;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.actions > :first-child {
+  margin-right: auto;
+}
+
+@media (min-width: 900px) {
+  .view {
+    flex-direction: row;
+  }
+
+  .panel {
+    align-content: start;
+    gap: var(--space-4);
+    width: var(--panel-width);
+    padding: var(--space-5);
+  }
+}

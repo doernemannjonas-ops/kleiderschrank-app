@@ -1,0 +1,55 @@
+/*
+ * Alle Gestaltungswerte an einer Stelle.
+ * Komponenten verwenden ausschließlich diese Variablen, nie eigene Farben oder Maße.
+ */
+:root {
+  color-scheme: light;
+
+  /* Farben */
+  --color-page: #ffffff;
+  --color-surface: #f2f2f0; /* Hintergrund für Figur und Produktbilder */
+  --color-ink: #161616;
+  --color-muted: #6a6a67;
+  --color-line: #e0e0dd;
+  --color-on-ink: #ffffff;
+  --color-danger: #a3261b;
+  --color-backdrop: rgb(22 22 22 / 0.35);
+
+  /* Schrift */
+  --font: 'Instrument Sans Variable', system-ui, sans-serif;
+  --text-small: 0.8125rem;
+  --text-body: 0.9375rem;
+  --text-title: 1.1875rem;
+  --weight-normal: 420;
+  --weight-strong: 580;
+  --leading: 1.4;
+
+  /* Abstände */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+
+  /* Rundungen */
+  --radius-control: 2px;
+  --radius-image: 0;
+  --radius-sheet: 0;
+
+  /* Maße */
+  --touch: 2.75rem; /* kleinste Tippfläche, 44 px */
+  --panel-width: 25rem;
+  --tile-width: 4.75rem;
+  --ratio-canvas: 2 / 3; /* Anziehpuppe, passend zu CANVAS in domain/types.ts */
+  --ratio-product: 4 / 5; /* Produktbilder */
+
+  /* Bewegung */
+  --duration: 140ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}

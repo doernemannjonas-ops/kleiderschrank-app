@@ -1,0 +1,28 @@
+node_modules
+dist
+test-results
+playwright-report
+
+# Geheimnisse gehören nie ins Repo
+.env
+.env.*
+!.env.example
+
+# Das Repo ist öffentlich: keine Fotos committen.
+# Ausgenommen sind nur die gezeichneten Platzhalter und die App-Symbole.
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.avif
+*.heic
+*.heif
+*.gif
+*.tif
+*.tiff
+*.dng
+*.mp4
+*.mov
+*.zip
+!src/assets/platzhalter/*.webp
+!public/icons/*.png

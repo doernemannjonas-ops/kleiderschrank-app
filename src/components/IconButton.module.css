@@ -1,0 +1,11 @@
+.button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border-radius: var(--radius-control);
+}
+
+.button:disabled {
+  opacity: 0.25;
+}
