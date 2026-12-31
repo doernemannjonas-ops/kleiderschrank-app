@@ -11,7 +11,18 @@
   transition: opacity var(--duration);
 }
 
-.button:disabled {
+.file {
+  position: relative;
+  cursor: pointer;
+}
+
+.file:focus-within {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.button:disabled,
+.button[data-disabled] {
   opacity: 0.35;
 }
 

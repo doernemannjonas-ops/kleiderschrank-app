@@ -39,6 +39,13 @@ export interface Garment {
   variants: [Variant, ...Variant[]]
 }
 
+/** Das feste Bild von dir, freigestellt in Leinwandgröße */
+export interface BasePicture {
+  image: string
+  /** Gezeichnete Figur, solange noch kein eigenes Bild da ist */
+  isPlaceholder: boolean
+}
+
 export interface Layer {
   garmentId: string
   variantId: string

@@ -1,6 +1,10 @@
 .group {
   display: inline-flex;
-  gap: var(--space-4);
+  gap: 0 var(--space-4);
+}
+
+.wrap {
+  flex-wrap: wrap;
 }
 
 .option {

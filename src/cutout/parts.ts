@@ -1,0 +1,185 @@
+import type { Category } from '../domain/types'
+import { boxBlur, components, tidy } from './grid'
+
+/** Wahrscheinlichkeit je Klasse und Pixel, dazu das Foto in derselben Größe (RGBA). */
+export interface Segmentation {
+  width: number
+  height: number
+  background: Float32Array
+  clothes: Float32Array
+  /** Schuhe, Hüte, Taschen und Ähnliches */
+  others: Float32Array
+  photo: Uint8ClampedArray
+}
+
+/** Lage der Person im Bild, als Anteil der Bildhöhe bzw. -breite. */
+export interface BodyBox {
+  top: number
+  bottom: number
+  headX: number
+}
+
+const LIKELY = 0.5
+
+export function personMask(s: Segmentation): Uint8Array {
+  const { labels, sizes } = components(Uint8Array.from(s.background, (b) => (b < LIKELY ? 1 : 0)), s.width, s.height)
+  const largest = sizes.indexOf(Math.max(...sizes.slice(1)))
+  return Uint8Array.from(labels, (l) => (l && l === largest ? 1 : 0))
+}
+
+export function measureBody(s: Segmentation): BodyBox | null {
+  const { width: w, height: h } = s
+  const person = personMask(s)
+  const minRow = Math.max(2, w * 0.01)
+  let top = -1
+  let bottom = -1
+  for (let y = 0; y < h; y++) {
+    let count = 0
+    for (let x = 0; x < w; x++) count += person[y * w + x]!
+    if (count < minRow) continue
+    if (top < 0) top = y
+    bottom = y
+  }
+  if (top < 0 || bottom - top < h * 0.2) return null
+  let sum = 0
+  let count = 0
+  for (let y = top; y < top + (bottom - top) * 0.1; y++)
+    for (let x = 0; x < w; x++)
+      if (person[y * w + x]) {
+        sum += x
+        count++
+      }
+  return { top: top / h, bottom: (bottom + 1) / h, headX: (sum / count + 0.5) / w }
+}
+
+type Rgb = [number, number, number]
+/** Typische Farbe einer Fläche und ihr Anteil daran */
+interface Tone {
+  color: Rgb
+  share: number
+}
+
+const colorAt = (photo: Uint8ClampedArray, i: number): Rgb => [photo[i * 4]!, photo[i * 4 + 1]!, photo[i * 4 + 2]!]
+const distance = (a: Rgb, b: Rgb) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+/** Die typischen Farben einer Fläche (k-Means mit festem Start, also immer gleich). */
+function palette(photo: Uint8ClampedArray, mask: Uint8Array, k = 6): Tone[] {
+  const pixels = Array.from(mask.keys()).filter((i) => mask[i])
+  const step = Math.max(1, Math.floor(pixels.length / 1500))
+  const colors = pixels.filter((_, i) => i % step === 0).map((i) => colorAt(photo, i))
+  colors.sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]))
+  let tones: Tone[] = Array.from({ length: k }, (_, i) => ({
+    color: colors[Math.floor(((i + 0.5) * colors.length) / k)]!,
+    share: 1 / k,
+  }))
+  for (let round = 0; round < 8; round++) {
+    const sums = tones.map(() => [0, 0, 0, 0] as [number, number, number, number])
+    for (const c of colors) {
+      const distances = tones.map((t) => distance(c, t.color))
+      const sum = sums[distances.indexOf(Math.min(...distances))]!
+      sum[0] += c[0]
+      sum[1] += c[1]
+      sum[2] += c[2]
+      sum[3]++
+    }
+    tones = tones.map((t, i) => {
+      const [r, g, b, n] = sums[i]!
+      return n ? { color: [r / n, g / n, b / n], share: n / colors.length } : { ...t, share: 0 }
+    })
+  }
+  return tones
+}
+
+/** Wie gut passt eine Farbe zu einer Fläche? Häufige Töne zählen mehr als Schatten. */
+const affinity = (c: Rgb, tones: Tone[]) =>
+  tones.reduce((sum, t) => sum + t.share * Math.exp(-(distance(c, t.color) ** 2) / 800), 1e-4)
+
+/**
+ * Teilt eine Fläche zwischen zwei Saaten auf. Jedes Pixel gehört zu der Saat, die auf
+ * dem Weg die kleinsten Farbsprünge überwinden muss: Die Grenze liegt so am Saum.
+ */
+function divide(photo: Uint8ClampedArray, area: Uint8Array, wanted: Uint8Array, unwanted: Uint8Array, w: number): Uint8Array {
+  const own = palette(photo, wanted)
+  const other = palette(photo, unwanted)
+  const likeness = new Float32Array(area.length)
+  for (let i = 0; i < area.length; i++)
+    if (area[i]) {
+      const c = colorAt(photo, i)
+      const a = affinity(c, own)
+      likeness[i] = a / (a + affinity(c, other))
+    }
+  const smooth = boxBlur(likeness, w, area.length / w, 1)
+
+  // Dijkstra mit Eimern: Kosten sind kleine ganze Zahlen
+  const label = new Uint8Array(area.length)
+  const cost = new Int32Array(area.length).fill(2 ** 30)
+  const buckets: number[][] = [[]]
+  const push = (i: number, value: number, owner: number) => {
+    if (value >= cost[i]!) return
+    cost[i] = value
+    label[i] = owner
+    ;(buckets[value] ??= []).push(i)
+  }
+  for (let i = 0; i < area.length; i++) {
+    if (wanted[i]) push(i, 0, 1)
+    else if (unwanted[i]) push(i, 0, 2)
+  }
+  for (let value = 0; value < buckets.length; value++) {
+    const bucket = buckets[value]
+    if (!bucket) continue
+    for (let n = 0; n < bucket.length; n++) {
+      const i = bucket[n]!
+      if (cost[i] !== value) continue
+      const owner = label[i]!
+      const x = i % w
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= area.length || !area[j]) continue
+        const mismatch = owner === 1 ? 1 - smooth[j]! : smooth[j]!
+        push(j, value + 1 + Math.round(60 * Math.max(0, mismatch - 0.35)), owner)
+      }
+    }
+  }
+  return label.map((l) => (l === 1 ? 1 : 0))
+}
+
+/** Vorschlag, welche Pixel zum Kleidungsstück gehören. */
+export function findGarment(s: Segmentation, category: Category): Uint8Array {
+  const { width: w, height: h, photo } = s
+  const body = measureBody(s)
+  const empty = new Uint8Array(w * h)
+  if (!body) return empty
+
+  const person = personMask(s)
+  const top = body.top * h
+  const size = (body.bottom - body.top) * h
+  const center = body.headX * w
+  /** Höhe am Körper: 0 = Scheitel, 1 = Sohle */
+  const level = (i: number) => (Math.floor(i / w) - top) / size
+  const offset = (i: number) => Math.abs((i % w) - center) / size
+  const select = (source: ArrayLike<unknown>, test: (i: number) => boolean) =>
+    Uint8Array.from(source, (_, i) => (test(i) ? 1 : 0))
+  const count = (mask: Uint8Array) => mask.reduce((sum, v) => sum + v, 0)
+  const enough = size * size * 0.002
+
+  if (category === 'shoes') return tidy(select(person, (i) => s.others[i]! > LIKELY && level(i) > 0.85), w, h, 0.1)
+  if (category === 'accessories') return tidy(select(person, (i) => s.others[i]! > LIKELY && level(i) <= 0.85), w, h, 0.1)
+
+  const clothes = select(person, (i) => s.clothes[i]! > LIKELY && person[i] === 1)
+  const upper = select(clothes, (i) => clothes[i] === 1 && level(i) < 0.36)
+  const lower = select(clothes, (i) => clothes[i] === 1 && level(i) > (category === 'jackets' ? 0.75 : 0.6))
+  let found: Uint8Array = clothes
+  if (count(upper) > enough && count(lower) > enough)
+    found = category === 'bottoms' ? divide(photo, clothes, lower, upper, w) : divide(photo, clothes, upper, lower, w)
+
+  if (category === 'jackets') {
+    // Offene Jacke: Das Shirt in der Brustmitte hat eine andere Farbe als die Ärmel.
+    const chest = select(found, (i) => found[i] === 1 && level(i) > 0.2 && level(i) < 0.36 && offset(i) < 0.02)
+    const sleeves = select(found, (i) => found[i] === 1 && level(i) > 0.2 && level(i) < 0.45 && offset(i) > 0.1)
+    if (count(chest) > enough / 8 && count(sleeves) > enough / 2) {
+      const shirt = palette(photo, chest, 1)[0]!.color
+      const differs = palette(photo, sleeves, 3).every((t) => t.share < 0.1 || distance(shirt, t.color) > 45)
+      if (differs) found = divide(photo, found, sleeves, chest, w)
+    }
+  }
+  return tidy(found, w, h, 0.03)
+}

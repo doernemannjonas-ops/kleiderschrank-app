@@ -3,7 +3,6 @@ import { useWardrobe } from '../../app/WardrobeProvider'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { OutfitFigure } from '../../components/OutfitFigure'
-import { BASE_IMAGE } from '../../data/placeholders'
 import { resolveLayers } from '../../domain/outfit'
 import { describeOutfit } from './describeOutfit'
 import styles from './DressView.module.css'
@@ -13,7 +12,7 @@ import { SaveDialog } from './SaveDialog'
 import { useMediaQuery } from './useMediaQuery'
 
 export function DressView() {
-  const { garments, catalog, layers, fits, openOutfit, isChanged, startNew } = useWardrobe()
+  const { base, garments, catalog, layers, fits, openOutfit, isChanged, startNew } = useWardrobe()
   const [dialog, setDialog] = useState<'layers' | 'save' | null>(null)
   const isWide = useMediaQuery('(min-width: 900px)')
   const resolved = resolveLayers(layers, catalog)
@@ -27,7 +26,7 @@ export function DressView() {
     <main className={styles.view}>
       <h1 className="visually-hidden">Anziehen</h1>
       <section className={styles.stage} aria-label="Anziehpuppe">
-        <OutfitFigure baseImage={BASE_IMAGE} layers={resolved} fits={fits} label={describeOutfit(resolved)} />
+        <OutfitFigure baseImage={base.image} layers={resolved} fits={fits} label={describeOutfit(resolved)} />
         <p className={styles.title} role="status">
           {openOutfit ? openOutfit.name : 'Neues Outfit'}
           {isChanged && <span>Geändert</span>}

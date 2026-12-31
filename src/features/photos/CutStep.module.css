@@ -1,0 +1,57 @@
+.painting {
+  cursor: crosshair;
+}
+
+.frame {
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--ratio-canvas);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.frame canvas,
+.frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Pinselgröße unter Finger oder Maus */
+.cursor {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border: 1px solid var(--color-page);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--color-ink);
+  pointer-events: none;
+}
+
+.message {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-4));
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+.message:empty {
+  display: none;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tools .again {
+  font-weight: var(--weight-normal);
+}

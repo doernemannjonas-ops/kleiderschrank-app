@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { href } from '../../app/router'
+import { href, NEW_TARGET } from '../../app/router'
 import { useWardrobe } from '../../app/WardrobeProvider'
 import { ProductTile } from '../../components/ProductTile'
 import { Segmented } from '../../components/Segmented'
@@ -8,9 +8,10 @@ import styles from './Picker.module.css'
 
 /** Teile einer Kategorie an- und ausziehen, darüber Variante und Passform des getragenen Teils. */
 export function Picker() {
-  const { garments, layers, toggle, setVariant } = useWardrobe()
+  const { base, garments, layers, toggle, setVariant } = useWardrobe()
   const categories = CATEGORIES.filter((c) => garments.some((g) => g.category === c.id))
-  const [category, setCategory] = useState<Category>(categories[0]?.id ?? 'bottoms')
+  const [chosen, setCategory] = useState<Category>('bottoms')
+  const category = categories.some((c) => c.id === chosen) ? chosen : categories[0]?.id
 
   const items = garments.filter((g) => g.category === category)
   const worn = items.find((g) => layers.some((l) => l.garmentId === g.id))
@@ -34,7 +35,7 @@ export function Picker() {
             <a className={styles.adjust} href={href({ view: 'adjust', garmentId: worn.id })}>Anpassen</a>
           </>
         ) : (
-          <span className={styles.hint}>Tippe auf ein Teil, um es anzuziehen.</span>
+          <span className={styles.hint}>{items.length > 0 ? 'Tippe auf ein Teil, um es anzuziehen.' : 'Füge dein erstes Teil hinzu.'}</span>
         )}
       </div>
 
@@ -49,11 +50,18 @@ export function Picker() {
             />
           </li>
         ))}
+        {!base.isPlaceholder && (
+          <li>
+            <a className={styles.add} href={href({ view: 'editor', target: NEW_TARGET, step: 'foto' })}>Neues Teil</a>
+          </li>
+        )}
       </ul>
 
-      <div className={styles.categories}>
-        <Segmented label="Kategorie" options={categories} value={category} onChange={setCategory} />
-      </div>
+      {category && (
+        <div className={styles.categories}>
+          <Segmented label="Kategorie" options={categories} value={category} onChange={setCategory} />
+        </div>
+      )}
     </div>
   )
 }

@@ -1,10 +1,18 @@
 import { useRef, type PointerEvent } from 'react'
-import { moveFit, scaleFit } from '../../domain/fit'
-import type { Fit } from '../../domain/types'
 
 interface Point {
   x: number
   y: number
+}
+
+export interface Gesture {
+  /** Verschiebung und Mittelpunkt in Bildschirmpixeln */
+  dx: number
+  dy: number
+  center: Point
+  /** Größenänderung durch zwei Finger, sonst 1 */
+  zoom: number
+  fingers: number
 }
 
 const middle = (points: Point[]): Point => ({
@@ -14,14 +22,8 @@ const middle = (points: Point[]): Point => ({
 
 const spread = ([a, b]: Point[]) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0)
 
-/**
- * Ein Finger oder die Maus verschiebt, zwei Finger ändern zusätzlich die Größe.
- * getCanvasSize liefert die angezeigte Größe der Leinwand in Pixeln.
- */
-export function useFitGesture(
-  getCanvasSize: () => { width: number; height: number },
-  update: (change: (fit: Fit) => Fit) => void,
-) {
+/** Ein Finger oder die Maus zieht, zwei Finger ziehen und ändern die Größe. */
+export function useGesture(onGesture: (gesture: Gesture) => void) {
   const pointers = useRef(new Map<number, Point>())
 
   const release = (event: PointerEvent) => {
@@ -39,12 +41,15 @@ export function useFitGesture(
       const before = [...pointers.current.values()]
       pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
       const after = [...pointers.current.values()]
-
-      const { width, height } = getCanvasSize()
       const from = middle(before)
       const to = middle(after)
-      const zoom = spread(before) > 0 ? spread(after) / spread(before) : 1
-      update((fit) => scaleFit(moveFit(fit, (to.x - from.x) / width, (to.y - from.y) / height), zoom))
+      onGesture({
+        dx: to.x - from.x,
+        dy: to.y - from.y,
+        center: to,
+        zoom: spread(before) > 0 ? spread(after) / spread(before) : 1,
+        fingers: after.length,
+      })
     },
     onPointerUp: release,
     onPointerCancel: release,

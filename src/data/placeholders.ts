@@ -1,4 +1,4 @@
-import type { Garment, Variant } from '../domain/types'
+import type { BasePicture, Garment, Variant } from '../domain/types'
 import anchors from '../assets/platzhalter/anker.json'
 
 const files = import.meta.glob<string>('../assets/platzhalter/*.webp', { eager: true, query: '?url', import: 'default' })
@@ -13,7 +13,7 @@ const variant = (id: string, label: string, file: keyof typeof anchors, tucked =
   id, label, image: image(file), anchor: anchors[file], tucked,
 })
 
-export const BASE_IMAGE = image('figur')
+export const PLACEHOLDER_BASE: BasePicture = { image: image('figur'), isPlaceholder: true }
 
 export const PLACEHOLDER_GARMENTS: Garment[] = [
   {

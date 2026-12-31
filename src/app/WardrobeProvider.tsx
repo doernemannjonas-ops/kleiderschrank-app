@@ -1,9 +1,11 @@
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fitKey, type Draft, type WardrobeStore } from '../data/store'
+import { fitKey, type BaseSetup, type Draft, type NewVariant, type StoredPicture, type WardrobeStore } from '../data/store'
 import * as compose from '../domain/outfit'
-import type { Fit, Garment, Layer, Outfit } from '../domain/types'
+import { NEUTRAL_FIT } from '../domain/fit'
+import type { BasePicture, Fit, Garment, Layer, Outfit } from '../domain/types'
 
 interface State {
+  base: BasePicture
   garments: Garment[]
   fits: Record<string, Fit>
   outfits: Outfit[]
@@ -14,7 +16,7 @@ const EMPTY_DRAFT: Draft = { layers: [], outfitId: null }
 
 function useWardrobeState(store: WardrobeStore, state: State, setState: (update: (s: State) => State) => void) {
   const catalog = useMemo(() => compose.createCatalog(state.garments), [state.garments])
-  const { draft, outfits, fits, garments } = state
+  const { base, draft, outfits, fits, garments } = state
 
   useEffect(() => {
     void store.saveDraft(draft)
@@ -28,9 +30,27 @@ function useWardrobeState(store: WardrobeStore, state: State, setState: (update:
     setState((s) => ({ ...s, outfits: [outfit, ...s.outfits.filter((o) => o.id !== outfit.id)] }))
   }
 
+  /** Nach Änderungen an Fotos: Bilder neu laden, wahlweise mit neuer Kombination */
+  const reloadPictures = async (change: (layers: Layer[], catalog: compose.Catalog) => Layer[] = (l) => l) => {
+    const [nextBase, nextGarments] = await Promise.all([store.loadBase(), store.loadGarments()])
+    setState((s) => ({
+      ...s,
+      base: nextBase,
+      garments: nextGarments,
+      draft: { ...s.draft, layers: change(s.draft.layers, compose.createCatalog(nextGarments)) },
+    }))
+  }
+
+  const saveFit = async (garmentId: string, variantId: string, fit: Fit) => {
+    const key = fitKey(garmentId, variantId)
+    await store.saveFit(key, fit)
+    setState((s) => ({ ...s, fits: { ...s.fits, [key]: fit } }))
+  }
+
   const openOutfit = outfits.find((o) => o.id === draft.outfitId) ?? null
 
   return {
+    base,
     garments,
     catalog,
     fits,
@@ -53,10 +73,38 @@ function useWardrobeState(store: WardrobeStore, state: State, setState: (update:
     resetOrder: () => setLayers((layers) => compose.defaultOrder(layers, catalog)),
     startNew: () => setState((s) => ({ ...s, draft: EMPTY_DRAFT })),
 
-    saveFit: async (garmentId: string, variantId: string, fit: Fit) => {
-      const key = fitKey(garmentId, variantId)
-      await store.saveFit(key, fit)
-      setState((s) => ({ ...s, fits: { ...s.fits, [key]: fit } }))
+    saveFit,
+
+    loadPicture: store.loadPicture,
+    loadBaseSetup: store.loadBaseSetup,
+    saveBase: async (picture: StoredPicture, setup: BaseSetup) => {
+      await store.saveBase(picture, setup)
+      // Beim Wechsel auf das eigene Bild verschwinden die Platzhalter, also auch ihre Kombination
+      await reloadPictures(base.isPlaceholder ? () => [] : undefined)
+    },
+    /** Speichert ein Bild zu einem Teil und zieht es der Figur gleich an. */
+    saveVariant: async (next: NewVariant, isNewPhoto: boolean) => {
+      await store.saveVariant(next)
+      // Ein neues Foto wurde frisch ausgerichtet, die alte Passform gilt dafür nicht mehr
+      if (isNewPhoto) await saveFit(next.garment.id, next.variant.id, NEUTRAL_FIT)
+      await reloadPictures((layers, nextCatalog) => {
+        const garment = nextCatalog.get(next.garment.id)
+        if (!garment) return layers
+        const worn = layers.some((l) => l.garmentId === garment.id) ? layers : compose.putOn(layers, garment, nextCatalog)
+        return compose.setVariant(worn, garment.id, next.variant.id, nextCatalog)
+      })
+    },
+    deleteVariant: async (garmentId: string, variantId: string) => {
+      await store.deleteVariant(garmentId, variantId)
+      await reloadPictures()
+    },
+    deleteGarment: async (garmentId: string) => {
+      await store.deleteGarment(garmentId)
+      await reloadPictures((layers) => compose.takeOff(layers, garmentId))
+    },
+    deletePictures: async () => {
+      await store.deletePictures()
+      await reloadPictures(() => [])
     },
 
     /** Speichert die aktuelle Kombination, mit id als Änderung, sonst als neues Outfit. */
@@ -92,11 +140,11 @@ export function WardrobeProvider({ store, children }: { store: WardrobeStore; ch
 
   useEffect(() => {
     let active = true
-    void Promise.all([store.loadGarments(), store.loadFits(), store.loadOutfits(), store.loadDraft()]).then(
-      ([garments, fits, outfits, draft]) => {
-        if (active) setInitial({ garments, fits, outfits, draft: draft ?? EMPTY_DRAFT })
-      },
-    )
+    void Promise.all([
+      store.loadBase(), store.loadGarments(), store.loadFits(), store.loadOutfits(), store.loadDraft(),
+    ]).then(([base, garments, fits, outfits, draft]) => {
+      if (active) setInitial({ base, garments, fits, outfits, draft: draft ?? EMPTY_DRAFT })
+    })
     return () => {
       active = false
     }
