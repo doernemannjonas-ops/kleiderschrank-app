@@ -84,7 +84,8 @@ export function ChooseStep({ kind, garment, form, onForm, onPhoto }: Props) {
         <Button onClick={goBack}>Abbrechen</Button>
       </div>
       <p role="status" className={styles.hint}>
-        {state === 'busy' && 'Beim ersten Mal lädt die Erkennung rund 30 MB.'}
+        {state === 'idle' && isIncomplete && 'Gib dem Teil zuerst einen Namen.'}
+        {state === 'busy' && 'Beim ersten Mal lädt die Erkennung rund 20 MB.'}
         {state === 'failed' && 'Dieses Bild lässt sich nicht öffnen. Versuche es mit einem JPG oder PNG.'}
       </p>
     </main>
