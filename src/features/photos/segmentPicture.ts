@@ -1,6 +1,6 @@
 import { closeUps, mergeDetails } from '../../cutout/detail'
 import type { Segmentation } from '../../cutout/parts'
-import { context, createCanvas, shrink } from '../../cutout/picture'
+import { context, createCanvas, fitPhoto, shrink } from '../../cutout/picture'
 import type { Size } from '../../cutout/placement'
 
 /** Größe, in der erkannt wird. Das Modell arbeitet intern noch gröber. */
@@ -34,4 +34,16 @@ export async function segmentPerson(picture: HTMLCanvasElement): Promise<Segment
     details.push({ box, result: await segmentPicture(part, { width: DETAIL, height: DETAIL }) })
   }
   return details.length > 0 ? mergeDetails(whole, details) : whole
+}
+
+/** Größe der Maske für Produktfotos. Feiner ist unnötig, die Kante wird danach am Foto nachgezogen. */
+const OBJECT_EDGE = 600
+
+/** Findet ein Teil auf einem Produktfoto an den angegebenen Stellen. */
+export async function findObject(picture: HTMLCanvasElement, points: { x: number; y: number }[]) {
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  const { segmentObject } = await import('../../cutout/objectModel')
+  const small = fitPhoto(picture, { width: OBJECT_EDGE, height: OBJECT_EDGE })
+  const { width, height, values } = await segmentObject(small, points)
+  return { width, height, coarse: Uint8Array.from(values, (v) => (v > 0.5 ? 1 : 0)) }
 }

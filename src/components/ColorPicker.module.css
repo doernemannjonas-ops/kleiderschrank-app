@@ -1,0 +1,32 @@
+.colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: var(--space-2) var(--space-1);
+}
+
+.color {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-1);
+  min-height: 3.75rem;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.swatch {
+  display: inline-block;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+}
+
+.color[aria-pressed='true'] {
+  color: var(--color-ink);
+}
+
+.color[aria-pressed='true'] .swatch {
+  outline: 1.5px solid var(--color-ink);
+  outline-offset: 2px;
+}

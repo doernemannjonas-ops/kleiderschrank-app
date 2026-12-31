@@ -1,19 +1,16 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { filesOf, opacityAt, signIn, watchProblems } from './helfer'
 import { testPhoto } from './testfoto'
 
 // Ein Beispielbild von Google für die automatische Erkennung. Wird nur im Test geladen, nie gespeichert.
 const SAMPLE = 'https://storage.googleapis.com/mediapipe-assets/male_full_height_hands.jpg'
 
-let problems: string[] = []
+const problems = watchProblems()
+let email = ''
 test.beforeEach(async ({ page }) => {
-  problems = []
-  // MediaPipe meldet Startinformationen als Fehlerausgabe, das ist keine Störung
-  page.on('console', (m) => m.type() === 'error' && !m.text().includes('XNNPACK') && problems.push(m.text()))
-  page.on('pageerror', (e) => problems.push(e.message))
-  page.on('request', (r) => !/^(http:\/\/localhost:4173|data:|blob:)/.test(r.url()) && problems.push(`Fremder Abruf: ${r.url()}`))
-  await page.goto('./#/fotos')
+  email = await signIn(page, 'leer')
+  await link(page, 'Einstellungen').click()
 })
-test.afterEach(() => expect(problems).toEqual([]))
 
 interface Photo {
   name: string
@@ -25,7 +22,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const ready = (page: Page) => expect(button(page, 'Speichern')).toBeEnabled({ timeout: 15000 })
 
 async function choosePhoto(page: Page, photo: Photo) {
-  await page.locator('input[type=file]').setInputFiles(photo)
+  await page.getByLabel('Foto wählen').setInputFiles(photo)
   await expect(page.getByRole('heading', { name: 'Foto ausrichten' })).toBeVisible({ timeout: 15000 })
 }
 
@@ -39,17 +36,6 @@ async function paint(page: Page, points: [number, number][]) {
   await page.mouse.up()
 }
 
-/** Deckkraft eines gezeigten Bildes an einer Stelle (Anteil der Leinwand) */
-const opacityAt = (image: Locator, x: number, y: number) =>
-  image.evaluate(async (el, [x, y]) => {
-    const img = el as HTMLImageElement
-    await img.decode()
-    const canvas = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight })
-    const ctx = canvas.getContext('2d')!
-    ctx.drawImage(img, 0, 0)
-    return ctx.getImageData(x! * canvas.width, y! * canvas.height, 1, 1).data[3]!
-  }, [x, y])
-
 async function addBase(page: Page) {
   await link(page, 'Basisbild wählen').click()
   await choosePhoto(page, await testPhoto(page, ['figur']))
@@ -62,8 +48,14 @@ async function addBase(page: Page) {
   await expect(page.getByAltText('Dein Basisbild')).toBeVisible()
 }
 
+/** Neues Teil direkt aus der Outfit-Ansicht, mit einem Bild am Körper */
+async function openNew(page: Page) {
+  if (!(await link(page, 'Neues Teil').isVisible())) await link(page, 'Anziehen').click()
+  await link(page, 'Neues Teil').click()
+}
+
 async function addGarment(page: Page, name: string, category: string, layers: string[], stroke: [number, number][]) {
-  await link(page, 'Teil hinzufügen').click()
+  await openNew(page)
   await page.getByLabel('Name').fill(name)
   await button(page, category).click()
   await choosePhoto(page, await testPhoto(page, layers))
@@ -77,51 +69,52 @@ async function addGarment(page: Page, name: string, category: string, layers: st
 test('eigene Fotos: hinzufügen, anziehen, Variante, korrigieren, löschen', async ({ page }) => {
   await addBase(page)
   await addGarment(page, 'Hemd', 'Oberteile', ['figur', 'tshirt-darueber'], [[0.5, 0.3], [0.5, 0.45]])
-  const layer = page.locator('[data-layer]')
+  const layer = page.getByRole('region', { name: 'Anziehpuppe' }).locator('[data-layer]')
   await expect(layer).toHaveAttribute('data-variant', 'darueber')
   expect(await opacityAt(layer, 0.5, 0.4)).toBe(255)
   expect(await opacityAt(layer, 0.5, 0.7)).toBe(0)
 
-  // Platzhalter sind weg, die eigenen Bilder überstehen das Neuladen
+  // Die Bilder überstehen das Neuladen
   await page.reload()
-  await expect(button(page, 'Jeans')).toHaveCount(0)
   await expect(layer).toHaveCount(1)
   expect(await opacityAt(layer, 0.5, 0.4)).toBe(255)
 
   // Zweite Variante
-  await link(page, 'Fotos').click()
-  await button(page, 'Hemd').click()
-  await link(page, 'Variante hinzufügen').click()
+  await link(page, 'Kleidung').click()
+  await link(page, 'Hemd').click()
+  await link(page, 'Weitere Variante hinzufügen').click()
   await expect(button(page, 'In der Hose')).toHaveAttribute('aria-pressed', 'true')
   await choosePhoto(page, await testPhoto(page, ['figur', 'tshirt-hose']))
   await button(page, 'Weiter').click()
   await ready(page)
   await paint(page, [[0.5, 0.3], [0.5, 0.38]])
   await button(page, 'Speichern').click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'In der Hose' })).toBeVisible()
+  await button(page, 'Anziehen').click()
+  await button(page, 'In der Hose').click()
   await expect(layer).toHaveAttribute('data-variant', 'in-der-hose')
-  // Gemalt bis knapp 40 %, der Stoff reicht danach unter den Hosenbund
-  expect(await opacityAt(layer, 0.5, 0.42)).toBe(255)
+  // Ohne Hose endet das Oberteil da, wo es gemalt wurde (knapp 40 %)
+  expect(await opacityAt(layer, 0.5, 0.42)).toBe(0)
   await button(page, 'Darüber').click()
   await expect(layer).toHaveAttribute('data-variant', 'darueber')
 
   // Maske nachträglich korrigieren: unten etwas ergänzen
-  await link(page, 'Fotos').click()
-  await button(page, 'Hemd').click()
-  await page.getByRole('listitem').filter({ hasText: 'Darüber' }).getByRole('link', { name: 'Korrigieren' }).click()
+  await link(page, 'Kleidung').click()
+  await link(page, 'Hemd').click()
+  await link(page, 'Darüber korrigieren').click()
   await ready(page)
   await paint(page, [[0.5, 0.5], [0.5, 0.7]])
   await button(page, 'Speichern').click()
-  await link(page, 'Anziehen').click()
+  await button(page, 'Anziehen').click()
   expect(await opacityAt(layer, 0.5, 0.4)).toBe(255)
   expect(await opacityAt(layer, 0.5, 0.7)).toBe(255)
 
-  // Alles löschen bringt die Platzhalter zurück
-  await link(page, 'Fotos').click()
-  await button(page, 'Alle Fotos löschen').click()
+  // Löschen entfernt auch die Bilder aus dem Speicher, übrig bleibt nur das Basisbild
+  await page.goBack()
+  await button(page, 'Teil löschen').click()
   await button(page, 'Löschen').click()
-  await expect(page.getByAltText('Gezeichnete Figur')).toBeVisible()
-  await link(page, 'Anziehen').click()
-  await expect(button(page, 'Jeans')).toBeVisible()
+  await expect(page.getByText('Dein Kleiderschrank ist noch leer')).toBeVisible()
+  await expect.poll(async () => (await filesOf(page, email)).length).toBe(2)
 })
 
 test('neue Fotos vom selben Stativ liegen sofort deckungsgleich', async ({ page }) => {
@@ -139,7 +132,7 @@ test('neue Fotos vom selben Stativ liegen sofort deckungsgleich', async ({ page 
   await paint(page, [[0.5, 0.2], [0.5, 0.8]])
   await button(page, 'Speichern').click()
 
-  await link(page, 'Teil hinzufügen').click()
+  await openNew(page)
   await page.getByLabel('Name').fill('Jeans')
   await choosePhoto(page, await testPhoto(page, ['figur', 'jeans']))
   expect(await position()).toEqual(base)
@@ -204,7 +197,7 @@ test('erkennt Person und Kleidung automatisch', async ({ page, request }) => {
   expect(await opacityAt(base, 0.5, 0.4)).toBe(255)
   expect(await opacityAt(base, 0.05, 0.05)).toBe(0)
 
-  await link(page, 'Teil hinzufügen').click()
+  await openNew(page)
   await page.getByLabel('Name').fill('Jeans')
   await button(page, 'Hosen').click()
   await choosePhoto(page, photo)
@@ -249,7 +242,7 @@ test('richtet Oberkörperfotos am Kopf aus', async ({ page, request }) => {
   await ready(page)
   await button(page, 'Speichern').click()
 
-  await link(page, 'Teil hinzufügen').click()
+  await openNew(page)
   await page.getByLabel('Name').fill('Shirt')
   await choosePhoto(page, { name: 'oben.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(zoomed, 'base64') })
   await expect(page.getByText('Achte auf Kopf und Schultern.')).toBeVisible()
@@ -275,5 +268,5 @@ test('die Seite darf keine fremden Adressen ansprechen', async ({ page }) => {
     return violation
   })
   expect(blocked).toBe('connect-src')
-  problems = [] // die Sperre selbst wird als Fehler gemeldet
+  problems.length = 0 // die Sperre selbst wird als Fehler gemeldet
 })

@@ -5,13 +5,6 @@
   overflow-y: auto;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -20,12 +13,14 @@
 
 .card {
   display: block;
+  content-visibility: auto; /* hält bei vielen Outfits den Speicherbedarf klein */
   width: 100%;
 }
 
 .image {
   display: flex;
   justify-content: center;
+  aspect-ratio: var(--ratio-canvas);
   border-radius: var(--radius-image);
   background: var(--color-surface);
 }

@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { goBack } from '../../app/router'
 import { Button } from '../../components/Button'
+import { Picture } from '../../components/Picture'
 import { arrowKeys, PositionControls } from '../../components/PositionControls'
 import { Slider } from '../../components/Slider'
 import { useGesture } from '../../components/useGesture'
 import { Workspace } from '../../components/Workspace'
 import { IDEAL_BODY, zoomPlacement, type Placement } from '../../cutout/placement'
-import { CANVAS } from '../../domain/types'
+import { CANVAS, type ImageRef } from '../../domain/types'
 import styles from './AlignStep.module.css'
 
 const STEP = 3
@@ -16,7 +17,7 @@ interface Props {
   photo: HTMLCanvasElement
   placement: Placement
   /** Basisbild als Vorlage, fehlt beim Basisbild selbst */
-  baseImage?: string
+  baseImage?: ImageRef
   /** Füße nicht im Bild */
   isCropped: boolean
   onChange: (change: (placement: Placement) => Placement) => void
@@ -73,7 +74,7 @@ export function AlignStep({ photo, placement, baseImage, isCropped, onChange, on
             }}
           />
           {baseImage ? (
-            <img src={baseImage} alt="" draggable={false} style={{ opacity: overlay }} />
+            <Picture image={baseImage} style={{ opacity: overlay }} />
           ) : (
             <>
               <span className={styles.guide} style={{ top: `${IDEAL_BODY.top * 100}%` }} />

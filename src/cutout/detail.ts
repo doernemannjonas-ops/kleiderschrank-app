@@ -1,3 +1,4 @@
+import { opened } from './grid'
 import { personMask, type Segmentation } from './parts'
 
 /** Rechteck im Raster einer Segmentierung */
@@ -81,6 +82,9 @@ function agrees(whole: Segmentation, detail: Detail): boolean {
   return both > either * AGREEMENT
 }
 
+/** So weit darf ein Ausschnitt die Person nach außen vergrößern (halbe Breite, Anteil der Bildbreite) */
+const NEW_EDGE = 0.01
+
 /**
  * Setzt die vergrößerten Durchgänge zusammen. An den Rändern gehen sie weich ineinander
  * über, unbrauchbare entfallen. Was fehlt, kommt aus dem Durchgang über das ganze Bild.
@@ -115,6 +119,11 @@ export function mergeDetails(whole: Segmentation, details: Detail[]): Segmentati
       const missing = Math.max(0, 1 - weights[i]!)
       return (sums[n]![i]! + missing * v) / (weights[i]! + missing)
     })
+  })
+  // Die Ausschnitte dürfen Kanten verschieben, aber nichts Breites erfinden, etwa Stoff auf der Wand
+  const added = Uint8Array.from(whole.background, (v, i) => (v > 0.5 && merged.background[i]! < 0.5 ? 1 : 0))
+  opened(added, w, h, Math.round(w * NEW_EDGE)).forEach((invented, i) => {
+    if (invented) MAPS.forEach((name) => (merged[name][i] = whole[name][i]!))
   })
   return merged
 }

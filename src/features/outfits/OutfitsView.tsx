@@ -3,25 +3,17 @@ import { navigate } from '../../app/router'
 import { useWardrobe } from '../../app/WardrobeProvider'
 import { Button } from '../../components/Button'
 import { OutfitFigure } from '../../components/OutfitFigure'
-import { Segmented } from '../../components/Segmented'
 import { resolveLayers } from '../../domain/outfit'
 import type { Outfit } from '../../domain/types'
 import { describeOutfit } from '../dress/describeOutfit'
 import { EditOutfitDialog } from './EditOutfitDialog'
 import styles from './OutfitsView.module.css'
 
-// Nur für den Puppentest: Bildformat der Karten im direkten Vergleich
-const RATIOS = [
-  { id: '2 / 3', label: '2:3' },
-  { id: '4 / 5', label: '4:5' },
-]
-
 export function OutfitsView() {
-  const { base, outfits: all, catalog, fits, showOutfit } = useWardrobe()
-  // Ohne ein einziges vorhandenes Teil gibt es nichts zu zeigen, etwa Platzhalter-Outfits nach dem eigenen Basisbild
+  const { base, outfits: all, catalog, showOutfit } = useWardrobe()
+  // Sind alle Teile gelöscht, gibt es nichts mehr zu zeigen
   const outfits = all.filter((o) => resolveLayers(o.layers, catalog).length > 0)
   const [editing, setEditing] = useState<Outfit | null>(null)
-  const [ratio, setRatio] = useState(RATIOS[0]!.id)
 
   const open = (outfit: Outfit) => {
     showOutfit(outfit)
@@ -40,18 +32,15 @@ export function OutfitsView() {
 
   return (
     <main className={styles.view}>
-      <header className={styles.header}>
-        <h1>Outfits</h1>
-        <Segmented label="Bildformat vergleichen" options={RATIOS} value={ratio} onChange={setRatio} />
-      </header>
+      <h1 className="visually-hidden">Outfits</h1>
       <ul className={styles.grid}>
         {outfits.map((outfit) => {
           const layers = resolveLayers(outfit.layers, catalog)
           return (
             <li key={outfit.id}>
               <button type="button" className={styles.card} aria-label={`${outfit.name} öffnen`} onClick={() => open(outfit)}>
-                <span className={styles.image} style={{ aspectRatio: ratio }}>
-                  <OutfitFigure baseImage={base.image} layers={layers} fits={fits} label={describeOutfit(layers)} />
+                <span className={styles.image}>
+                  <OutfitFigure baseImage={base.image} layers={layers} label={describeOutfit(layers)} />
                 </span>
               </button>
               <div className={styles.caption}>

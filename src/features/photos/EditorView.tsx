@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { BASE_TARGET, goBack, leaveSteps, navigate, NEW_TARGET, redirect, type EditorStep } from '../../app/router'
+import { useAction } from '../../app/notices'
 import { useWardrobe } from '../../app/WardrobeProvider'
 import { measureBody, type BodyBox } from '../../cutout/parts'
 import { openPhoto, placePhoto } from '../../cutout/picture'
 import { alignBody, coverPlacement, IDEAL_BODY, isAligned, isNear, type Placement } from '../../cutout/placement'
-import type { BaseSetup } from '../../data/store'
+import { NEUTRAL_FIT } from '../../domain/fit'
 import { CANVAS, type Category } from '../../domain/types'
 import { alignByHead } from './alignByHead'
 import { AlignStep } from './AlignStep'
-import { CutStep, type CutResult } from './CutStep'
+import { CutStep } from './CutStep'
+import type { MaskEditor } from './maskEditor'
 import { ChooseStep, type GarmentForm } from './ChooseStep'
 import { segmentPicture } from './segmentPicture'
 import { variantChoices } from './variants'
@@ -48,28 +50,33 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
   })
   const variant = known ?? form.variant
   const isTucked = !isBase && (variant.tucked ?? false)
-  const [baseSetup, setBaseSetup] = useState<BaseSetup | null>()
   const [photo, setPhoto] = useState<Photo>()
   const [placement, setPlacement] = useState<Placement>()
   const [prepared, setPrepared] = useState<Prepared>()
 
-  const { loadBaseSetup, loadPicture } = wardrobe
+  const { baseSetup, store } = wardrobe
+  const { run } = useAction()
+  // Kleidung wird am Basisbild ausgerichtet, ohne geht es nicht
+  const isMissingBase = !baseSetup && !isBase
   useEffect(() => {
-    void loadBaseSetup().then((setup) => {
-      // Kleidung wird am Basisbild ausgerichtet, ohne geht es nicht
-      if (!setup && !isBase) redirect({ view: 'photos' })
-      else setBaseSetup(setup)
-    })
-  }, [loadBaseSetup, isBase])
+    if (isMissingBase) redirect({ view: 'settings' })
+  }, [isMissingBase])
 
   // Korrektur: gespeichertes Foto und Ausschnitt öffnen
   useEffect(() => {
     if (!isCorrection || prepared || photo) return
-    void loadPicture(isBase ? undefined : garmentId, variantId).then(async (stored) => {
-      if (!stored) return redirect({ view: 'photos' })
-      setPrepared({ photo: await openPhoto(stored.photo), cutout: await openPhoto(stored.cutout) })
-    })
-  }, [isCorrection, prepared, photo, isBase, garmentId, variantId, loadPicture])
+    let active = true
+    void run(async () => {
+      const stored = await store.loadPicture(isBase ? undefined : garmentId, variantId)
+      if (!stored) return redirect({ view: 'wardrobe' })
+      const next = { photo: await openPhoto(stored.photo), cutout: await openPhoto(stored.cutout) }
+      if (active) setPrepared(next)
+    }).then((ok) => ok || goBack())
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line -- run wechselt bei jedem Zeichnen, geladen wird nur einmal
+  }, [isCorrection, isBase, garmentId, variantId, store])
 
   // Nach dem Neuladen fehlen die Zwischenstände: von vorn beginnen
   const isLost = (step === 'ausrichten' && !photo) || (step === 'ausschneiden' && !prepared && !isCorrection)
@@ -77,7 +84,7 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
     if (isLost) redirect({ view: 'editor', target, step: 'foto' })
   }, [isLost, target])
 
-  if (isLost || baseSetup === undefined) return null
+  if (isLost || isMissingBase) return null
 
   const choose = async (file: File) => {
     const picture = await openPhoto(file)
@@ -104,7 +111,7 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
 
   /** Ohne Füße auf dem Foto richtet sich die Lage nach dem Kopf auf dem Basisbild. */
   async function matchBaseHead(picture: HTMLCanvasElement): Promise<Placement | null> {
-    const stored = await loadPicture()
+    const stored = await store.loadPicture()
     return stored && alignByHead(picture, await openPhoto(stored.photo)).catch(() => null)
   }
 
@@ -113,31 +120,32 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
     navigate({ view: 'editor', target, step: 'ausschneiden' })
   }
 
-  const save = async (result: CutResult) => {
-    const stored = { photo: result.photo, cutout: result.cutout }
-    if (isBase) {
-      const setup: BaseSetup = photo
-        ? { photoSize: { width: photo.picture.width, height: photo.picture.height }, placement: placement!, body: result.body }
-        : baseSetup!
-      await wardrobe.saveBase(stored, setup)
-      return photo ? leaveSteps(3) : goBack()
-    }
-    await wardrobe.saveVariant(
-      {
-        ...stored,
-        product: result.product,
-        layer: result.layer,
+  const save = async (editor: MaskEditor) => {
+    const result = await editor.export()
+    if (!result) return false
+    const { photo: picture, cutout, product, layer, anchor, body } = result
+    if (isBase)
+      await wardrobe.saveBase(
+        { photo: picture, cutout },
+        photo
+          ? { photoSize: { width: photo.picture.width, height: photo.picture.height }, placement: placement!, body }
+          : baseSetup!,
+      )
+    else
+      await wardrobe.saveVariant({
+        photo: picture, cutout, product, layer,
         garment: {
           id: garment?.id ?? crypto.randomUUID(),
           name: garment?.name ?? form.name.trim(),
           category: garment?.category ?? form.category,
         },
-        variant: { id: variant.id, label: variant.label, tucked: isTucked, anchor: result.anchor },
-      },
-      photo !== undefined,
-    )
-    if (photo) leaveSteps(3, { view: 'dress' })
+        variant: { id: variant.id, label: variant.label, tucked: isTucked, anchor },
+        // Ein neues Foto wurde frisch ausgerichtet, die alte Passform gilt dafür nicht mehr
+        fit: photo ? NEUTRAL_FIT : undefined,
+      })
+    if (photo) leaveSteps(3)
     else goBack()
+    return true
   }
 
   if (step === 'ausrichten' && photo && placement)

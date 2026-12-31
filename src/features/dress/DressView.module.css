@@ -12,6 +12,7 @@
   place-items: center;
   min-height: 15rem;
   background: var(--color-surface);
+  touch-action: pan-y; /* seitlich wischen wechselt das Teil */
 }
 
 /* Die Figur richtet sich nach der Höhe der Bühne, nicht umgekehrt */
@@ -24,6 +25,7 @@
 .title,
 .save,
 .layers,
+.shuffle,
 .clear {
   position: absolute;
 }
@@ -59,6 +61,11 @@
   bottom: 0;
 }
 
+.shuffle {
+  bottom: var(--touch); /* über „Ebenen“, die Mitte gehört den Füßen */
+  left: var(--space-4);
+}
+
 .panel {
   flex: none;
   padding-bottom: env(safe-area-inset-bottom);
@@ -83,6 +90,11 @@
   .save {
     top: var(--space-2);
     right: var(--space-5);
+  }
+
+  .shuffle {
+    bottom: var(--space-2);
+    left: var(--space-5);
   }
 
   .clear {

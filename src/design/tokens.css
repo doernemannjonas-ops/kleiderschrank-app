@@ -16,6 +16,22 @@
   --color-backdrop: rgb(22 22 22 / 0.35);
   --color-mask: rgb(224 32 96 / 0.6); /* „wird entfernt“ beim Ausschneiden, bewusst auffällig */
 
+  /* Farbmuster für Filter und Auswahl, Kennungen wie in domain/colors.ts */
+  --swatch-black: #1c1c1c;
+  --swatch-gray: #9a9a9a;
+  --swatch-white: #ffffff;
+  --swatch-beige: #d9c9ad;
+  --swatch-brown: #74513a;
+  --swatch-red: #b8322a;
+  --swatch-orange: #dd7a2f;
+  --swatch-yellow: #e8c33c;
+  --swatch-green: #55734f;
+  --swatch-blue: #4d7fb5;
+  --swatch-navy: #22304d;
+  --swatch-purple: #75548f;
+  --swatch-pink: #e0a6b4;
+  --swatch-multi: conic-gradient(#b8322a, #e8c33c, #55734f, #4d7fb5, #75548f, #b8322a);
+
   /* Schrift */
   --font: 'Instrument Sans Variable', system-ui, sans-serif;
   --text-small: 0.8125rem;

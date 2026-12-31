@@ -108,6 +108,24 @@ describe('Erkennung der Kleidungsstücke', () => {
     const blind = mergeDetails(outfit, cut((box) => box !== boxes[2]))
     expect(at(blind.clothes, 55, 125)).toBe(1)
     expect(at(blind.background, 55, 125)).toBe(0)
+
+    // Hält ein Ausschnitt ein breites Stück Wand für Stoff, zählt das ganze Bild
+    const seen = cut(() => true)
+    const { box, result } = seen[1]!
+    const wall = { x: 24, y: 60, r: 3 }
+    result.background.forEach((_, i) => {
+      const x = box.left + (((i % size) + 0.5) / size) * (box.right - box.left) - 0.5
+      const y = box.top + ((Math.floor(i / size) + 0.5) / size) * (box.bottom - box.top) - 0.5
+      if (Math.abs(x - wall.x) <= wall.r && Math.abs(y - wall.y) <= wall.r) result.background[i] = 0
+    })
+    expect(at(mergeDetails(outfit, seen).background, wall.x, wall.y)).toBe(1)
+  })
+
+  it('lässt beim eingesteckten Oberteil den Gürtel weg', () => {
+    const BELT: Rgb = [115, 50, 30]
+    // Rechts bauscht sich das Oberteil, der Gürtel daneben gehört trotzdem nicht dazu
+    const top = findGarment(person((x, y) => (y < 66 ? WHITE : y < 72 && x > 40 ? BELT : BLUE)), 'tops', null, true)
+    expect([at(top, 50, 60), at(top, 60, 69), at(top, 45, 69), at(top, 50, 80)]).toEqual([1, 0, 0, 0])
   })
 
   it('findet Schuhe und lässt Haut weg', () => {

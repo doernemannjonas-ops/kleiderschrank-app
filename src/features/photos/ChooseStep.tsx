@@ -55,7 +55,7 @@ export function ChooseStep({ kind, garment, form, onForm, onPhoto }: Props) {
 
       {kind === 'garment' && (
         <>
-          <TextField label="Name" value={form.name} maxLength={60} placeholder="z. B. Blaues Hemd" onChange={(e) => onForm({ ...form, name: e.target.value })} />
+          <TextField label="Name" value={form.name} maxLength={80} placeholder="z. B. Blaues Hemd" onChange={(e) => onForm({ ...form, name: e.target.value })} />
           <Field label="Kategorie">
             <Segmented
               wrap
@@ -83,15 +83,15 @@ export function ChooseStep({ kind, garment, form, onForm, onPhoto }: Props) {
       <p className={styles.hint}>
         {kind === 'base'
           ? 'Ein Foto von dir von vorn, von Kopf bis Fuß, vor einer ruhigen Wand.'
-          : `Ein Foto, auf dem du das Teil trägst, in derselben Pose wie auf dem Basisbild. ${VISIBLE[form.category]}`}{' '}
-        Es bleibt auf diesem Gerät.
+          : `Ein Foto, auf dem du das Teil trägst, in derselben Pose wie auf dem Basisbild. ${VISIBLE[form.category]}`}
       </p>
 
       <div className={styles.actions}>
-        <FileButton look="solid" accept="image/*" disabled={state === 'busy' || isIncomplete} onFile={(file) => void open(file)}>
+        <FileButton look="solid" disabled={state === 'busy' || isIncomplete} onFile={(file) => void open(file)}>
           {state === 'busy' ? 'Foto wird vorbereitet …' : 'Foto wählen'}
         </FileButton>
-        <Button onClick={goBack}>Abbrechen</Button>
+        <FileButton camera disabled={state === 'busy' || isIncomplete} onFile={(file) => void open(file)}>Foto aufnehmen</FileButton>
+        <Button look="text" onClick={goBack}>Abbrechen</Button>
       </div>
       <p role="status" className={styles.hint}>
         {state === 'idle' && isIncomplete && 'Gib dem Teil zuerst einen Namen.'}

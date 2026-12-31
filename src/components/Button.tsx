@@ -19,13 +19,15 @@ export function ButtonLink({ look, className, ...rest }: Look & AnchorHTMLAttrib
 
 interface FileButtonProps extends Look {
   children: ReactNode
-  accept: string
+  accept?: string
+  /** Öffnet am Handy gleich die Kamera */
+  camera?: boolean
   disabled?: boolean
   onFile: (file: File) => void
 }
 
 /** Öffnet die Dateiauswahl des Geräts, am Handy die Galerie. */
-export function FileButton({ look, children, accept, disabled, onFile }: FileButtonProps) {
+export function FileButton({ look, children, accept = 'image/*', camera = false, disabled, onFile }: FileButtonProps) {
   return (
     <label className={classOf(look, styles.file)} data-disabled={disabled || undefined}>
       {children}
@@ -33,6 +35,7 @@ export function FileButton({ look, children, accept, disabled, onFile }: FileBut
         type="file"
         className="visually-hidden"
         accept={accept}
+        capture={camera ? 'environment' : undefined}
         disabled={disabled}
         onChange={(event) => {
           const file = event.target.files?.[0]

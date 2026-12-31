@@ -13,7 +13,7 @@
 }
 
 .brand {
-  display: inline-flex;
+  display: none; /* am Handy zählt der Platz für die Bereiche */
   align-items: center;
   min-height: 3rem;
   font-size: var(--text-title);
@@ -23,12 +23,18 @@
 
 .nav {
   display: flex;
-  gap: var(--space-4);
+  flex: 1;
+  gap: var(--space-5);
+}
+
+.nav > :last-child {
+  margin: 0 calc(-1 * var(--space-2)) 0 auto;
 }
 
 .nav a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 3rem;
   color: var(--color-muted);
 }
@@ -48,7 +54,11 @@
     min-height: 3.75rem;
   }
 
+  .brand {
+    display: inline-flex;
+  }
+
   .nav {
-    gap: var(--space-5);
+    flex: none;
   }
 }

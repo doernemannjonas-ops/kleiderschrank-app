@@ -1,0 +1,22 @@
+{
+  "name": "Kleiderschrank",
+  "short_name": "Kleiderschrank",
+  "description": "Mein privater Kleiderschrank",
+  "lang": "de",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskierbar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Anziehen", "url": "./#/anziehen", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Teil hinzufügen", "url": "./#/neu", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

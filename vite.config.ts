@@ -1,10 +1,13 @@
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { serviceWorker } from './pwa/plugin'
+import { PROJECT } from './src/data/project'
 
 /**
- * Sperrt im veröffentlichten Build jede Verbindung zu fremden Adressen. Fotos können die
- * Seite damit technisch nicht verlassen, und MediaPipe kann keine Nutzungsdaten senden.
+ * Erlaubt im veröffentlichten Build nur Verbindungen zur Seite selbst und zum eigenen
+ * Supabase-Projekt. Fotos können damit technisch nirgendwo anders landen, und MediaPipe
+ * kann keine Nutzungsdaten senden.
  */
 const contentPolicy: Plugin = {
   name: 'content-policy',
@@ -19,7 +22,7 @@ const contentPolicy: Plugin = {
           "default-src 'self'",
           "script-src 'self' 'wasm-unsafe-eval'",
           "img-src 'self' blob: data:",
-          "connect-src 'self' blob: data:",
+          `connect-src 'self' blob: data: ${process.env.VITE_SUPABASE_URL ?? PROJECT.url}`,
           "object-src 'none'",
           "base-uri 'none'",
           "form-action 'none'",
@@ -32,9 +35,9 @@ const contentPolicy: Plugin = {
 export default defineConfig({
   // Unterordner der GitHub-Pages-Adresse
   base: '/kleiderschrank-app/',
-  plugins: [react(), contentPolicy],
-  assetsInclude: ['**/*.tflite'],
-  // Platzhalter bleiben eigene Dateien, wie später die echten Bilder
+  plugins: [react(), contentPolicy, serviceWorker],
+  assetsInclude: ['**/*.tflite', '**/*.task'],
+  // Bilder bleiben eigene Dateien, das entlastet den Programmcode
   build: { assetsInlineLimit: 0 },
   test: { include: ['src/**/*.test.ts'] },
 })

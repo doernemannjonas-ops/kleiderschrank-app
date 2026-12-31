@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { signIn, watchProblems } from './helfer'
 
 const worn = (page: Page) =>
   page.locator('[role="img"] [data-layer]').evaluateAll((layers) => layers.map((l) => `${(l as HTMLElement).dataset.layer}/${(l as HTMLElement).dataset.variant}`))
@@ -11,16 +12,11 @@ const pick = async (page: Page, category: string, item: string) => {
 const transformOf = (page: Page, garment: string) =>
   page.locator(`[data-layer="${garment}"]`).evaluate((el) => (el as HTMLElement).style.transform)
 
-let problems: string[] = []
+watchProblems()
 test.beforeEach(async ({ page }) => {
-  problems = []
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-  page.on('pageerror', (e) => problems.push(e.message))
-  // Der Test darf nichts nach außen senden
-  page.on('request', (r) => !/^(http:\/\/localhost:4173|data:|blob:)/.test(r.url()) && problems.push(`Fremder Abruf: ${r.url()}`))
-  await page.goto('./')
+  await signIn(page, 'gefuellt')
+  await page.getByRole('navigation').getByRole('link', { name: 'Anziehen' }).click()
 })
-test.afterEach(() => expect(problems).toEqual([]))
 
 test('kombiniert, wechselt und zieht aus', async ({ page }) => {
   await pick(page, 'Jacken', 'Jacke')
@@ -71,6 +67,7 @@ test('speichert die Passform dauerhaft und verwirft bei Abbrechen', async ({ pag
   const saved = await transformOf(page, 'pullover')
   expect(saved).toMatch(/translate\(\d.*%, -\d.*%\) scale\(1\.1\)/)
   await page.reload()
+  await expect(page.locator('[data-layer="pullover"]')).toHaveCount(1)
   expect(await transformOf(page, 'pullover')).toBe(saved)
 
   // Die andere Variante hat ein eigenes Bild und deshalb eine eigene Passform
@@ -154,9 +151,51 @@ test('Zurück führt aus dem Anpassen und aus Dialogen zur Puppe', async ({ page
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+test('Wischen über die Figur wechselt Oberteil oder Hose', async ({ page }) => {
+  const stage = (await page.getByRole('region', { name: 'Anziehpuppe' }).boundingBox())!
+  const swipe = async (height: number, dx: number) => {
+    const [x, y] = [stage.x + stage.width / 2, stage.y + height * stage.height]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + 4, { steps: 3 })
+    await page.mouse.up()
+  }
+  await swipe(0.3, -80)
+  expect(await worn(page)).toEqual(['tshirt/darueber'])
+  await swipe(0.3, -80)
+  expect(await worn(page)).toEqual(['pullover/darueber'])
+  await swipe(0.7, -80)
+  expect(await worn(page)).toEqual(['jeans/standard', 'pullover/darueber'])
+  await swipe(0.7, 80)
+  expect(await worn(page)).toEqual(['weite-hose/standard', 'pullover/darueber'])
+  // Ein kurzes Tippen ändert nichts
+  await swipe(0.7, 5)
+  expect(await worn(page)).toEqual(['weite-hose/standard', 'pullover/darueber'])
+})
+
+test('Zufall zieht etwas Neues an', async ({ page }) => {
+  await pick(page, 'Hosen', 'Jeans')
+  await page.getByRole('button', { name: 'Zufall' }).click()
+  const layers = await worn(page)
+  expect(layers).toContain('weite-hose/standard')
+  expect(layers.some((l) => l.startsWith('tshirt/') || l.startsWith('pullover/'))).toBe(true)
+})
+
+test('Outfit als Bild speichern', async ({ page }) => {
+  await pick(page, 'Hosen', 'Jeans')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await page.getByLabel('Name').fill('Alltag')
+  // Der Testbrowser hat kein Teilen-Menü, dann lädt die App das Bild herunter
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Als Bild teilen' }).click()])
+  expect(download.suggestedFilename()).toBe('Alltag.jpg')
+})
+
 test('nichts läuft seitlich aus dem Bild', async ({ page }) => {
-  for (const width of [360, 412, 768, 899, 900, 1440]) {
-    await page.setViewportSize({ width, height: 700 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  for (const view of ['', 'teil/tshirt', 'neu', 'anziehen', 'outfits', 'einstellungen']) {
+    await page.goto(`./#/${view}`)
+    for (const width of [360, 412, 768, 899, 900, 1440]) {
+      await page.setViewportSize({ width, height: 700 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${view} bei ${width}`).toBeLessThanOrEqual(width)
+    }
   }
 })

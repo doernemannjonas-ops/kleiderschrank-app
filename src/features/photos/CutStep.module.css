@@ -1,11 +1,15 @@
+.stage {
+  container-type: size;
+}
+
 .painting {
   cursor: crosshair;
 }
 
+/* So groß wie möglich, ohne das Seitenverhältnis des Fotos zu ändern */
 .frame {
-  height: 100%;
-  max-width: 100%;
-  aspect-ratio: var(--ratio-canvas);
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
   user-select: none;
   -webkit-user-select: none;
 }

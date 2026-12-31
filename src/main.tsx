@@ -3,14 +3,15 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/instrument-sans/wght.css'
 import './design/tokens.css'
 import './design/base.css'
-import { App } from './app/App'
-import { WardrobeProvider } from './app/WardrobeProvider'
-import { localStore } from './data/localStore'
+import { registerServiceWorker } from './app/install'
+import { NoticeProvider } from './app/notices'
+import { Root } from './app/Root'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <WardrobeProvider store={localStore}>
-      <App />
-    </WardrobeProvider>
+    <NoticeProvider>
+      <Root />
+    </NoticeProvider>
   </StrictMode>,
 )
+registerServiceWorker()

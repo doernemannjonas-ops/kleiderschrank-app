@@ -1,11 +1,13 @@
-// Zeichnet die Platzhalter für den Puppentest: eine neutrale Figur und fünf
+// Zeichnet die Platzhalter: eine neutrale Figur und fünf
 // Kleidungsstücke, jeweils als transparentes Bild in Leinwandgröße (1200 x 1800).
 // Dazu ein Produktbild (4:5) pro Teil und die Ankerpunkte in anker.json.
 // Aufruf: npm run platzhalter
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 
-const OUT = new URL('../src/assets/platzhalter/', import.meta.url).pathname
+// Nur die Figur gehört zur App, die Kleidung brauchen allein die Tests
+const APP = new URL('../src/assets/platzhalter/', import.meta.url).pathname
+const TESTS = new URL('../tests/platzhalter/', import.meta.url).pathname
 const W = 1200
 const H = 1800
 const CX = W / 2
@@ -295,7 +297,8 @@ const products = {
   jacke: 'jacke-zu',
 }
 
-await mkdir(OUT, { recursive: true })
+await mkdir(APP, { recursive: true })
+await mkdir(TESTS, { recursive: true })
 const browser = await chromium.launch()
 const page = await browser.newPage()
 
@@ -327,7 +330,7 @@ const render = (svg, crop) =>
   }, { svg, W, H, crop })
 
 const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`
-const save = (name, url) => writeFile(`${OUT}${name}.webp`, Buffer.from(url.split(',')[1], 'base64'))
+const save = (name, url) => writeFile(`${name === 'figur' ? APP : TESTS}${name}.webp`, Buffer.from(url.split(',')[1], 'base64'))
 
 const anchors = {}
 for (const [name, body] of Object.entries(layers)) {
@@ -342,6 +345,6 @@ for (const [name, source] of Object.entries(products)) {
   const { url } = await render(svg(layers[source]), true)
   await save(`produkt-${name}`, url)
 }
-await writeFile(`${OUT}anker.json`, JSON.stringify(anchors, null, 2) + '\n')
+await writeFile(`${TESTS}anker.json`, JSON.stringify(anchors, null, 2) + '\n')
 await browser.close()
 console.log(`${Object.keys(layers).length} Ebenen und ${Object.keys(products).length} Produktbilder gezeichnet.`)

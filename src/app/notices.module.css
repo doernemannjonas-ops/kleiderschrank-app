@@ -1,0 +1,11 @@
+.notice {
+  inset: auto 0 calc(var(--space-5) + env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-4));
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}

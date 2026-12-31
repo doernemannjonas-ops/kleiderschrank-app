@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { goBack, redirect } from '../../app/router'
+import { useAction } from '../../app/notices'
 import { useWardrobe } from '../../app/WardrobeProvider'
 import { Button } from '../../components/Button'
 import { OutfitFigure } from '../../components/OutfitFigure'
 import { arrowKeys, PositionControls } from '../../components/PositionControls'
 import { useGesture } from '../../components/useGesture'
 import { Workspace } from '../../components/Workspace'
-import { fitKey } from '../../data/store'
 import { clampFit, moveFit, NEUTRAL_FIT, sameFit, SCALE, scaleFit } from '../../domain/fit'
 import { resolveLayers } from '../../domain/outfit'
 import { CANVAS, type Fit } from '../../domain/types'
@@ -16,12 +16,12 @@ const STEP = 3
 
 /** Position und Größe eines Teils festlegen. Gilt danach in jedem Outfit. */
 export function AdjustView({ garmentId }: { garmentId: string }) {
-  const { base, catalog, layers, fits, saveFit } = useWardrobe()
+  const { base, catalog, layers, saveFit } = useWardrobe()
+  const { busy, run } = useAction()
   const resolved = resolveLayers(layers, catalog)
   const active = resolved.find((l) => l.garment.id === garmentId)
-  const key = active ? fitKey(active.garment.id, active.variant.id) : ''
 
-  const [fit, setFit] = useState<Fit>(fits[key] ?? NEUTRAL_FIT)
+  const [fit, setFit] = useState<Fit>(active?.variant.fit ?? NEUTRAL_FIT)
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useGesture(({ dx, dy, zoom }) => {
     const { width, height } = stage.current!.querySelector('[role="img"]')!.getBoundingClientRect()
@@ -37,8 +37,7 @@ export function AdjustView({ garmentId }: { garmentId: string }) {
   const nudge = (x: number, y: number) =>
     setFit((f) => moveFit(f, (x * STEP) / CANVAS.width, (y * STEP) / CANVAS.height))
   const save = async () => {
-    await saveFit(active.garment.id, active.variant.id, fit)
-    goBack()
+    if (await run(() => saveFit(active.garment.id, active.variant.id, fit))) goBack()
   }
 
   return (
@@ -54,8 +53,7 @@ export function AdjustView({ garmentId }: { garmentId: string }) {
       stage={
         <OutfitFigure
           baseImage={base.image}
-          layers={resolved}
-          fits={{ ...fits, [key]: fit }}
+          layers={resolved.map((l) => (l === active ? { ...l, variant: { ...l.variant, fit } } : l))}
           label={active.garment.name}
           focusGarmentId={garmentId}
         />
@@ -64,7 +62,7 @@ export function AdjustView({ garmentId }: { garmentId: string }) {
         <>
           <Button look="text" disabled={sameFit(fit, NEUTRAL_FIT)} onClick={() => setFit(NEUTRAL_FIT)}>Zurücksetzen</Button>
           <Button onClick={goBack}>Abbrechen</Button>
-          <Button look="solid" onClick={() => void save()}>Speichern</Button>
+          <Button look="solid" disabled={busy} onClick={() => void save()}>Speichern</Button>
         </>
       }
     >

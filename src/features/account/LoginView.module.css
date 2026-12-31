@@ -1,0 +1,18 @@
+.view {
+  display: grid;
+  align-content: center;
+  gap: var(--space-5);
+  width: min(100%, 24rem);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) 20dvh;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.message:empty {
+  display: none;
+}

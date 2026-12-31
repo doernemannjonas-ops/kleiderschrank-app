@@ -5,27 +5,51 @@ const REACH = 0.06
 /** Seitlich läuft er schräg zu, damit er nicht neben der Hose hervorschaut. */
 const TAPER = 0.4
 
+/** Untere Kante je Spalte (-1 = leer) und die Höhe des Saums in der Mitte des Oberteils */
+function measureHem(isCloth: (i: number) => boolean, w: number, h: number) {
+  const lowest = new Int32Array(w).fill(-1)
+  let sum = 0
+  let count = 0
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (isCloth(y * w + x)) {
+        lowest[x] = y
+        sum += x
+        count++
+      }
+  if (!count) return null
+  const middle = Math.round(sum / count)
+  const around = Array.from(lowest.slice(Math.max(0, middle - Math.round(w * 0.04)), middle + Math.round(w * 0.04)))
+  return { lowest, middle, hem: around.sort((a, b) => a - b)[around.length >> 1]! }
+}
+
+/** So weit darf der Saum seitlich tiefer liegen als in der Mitte (Anteil der Bildhöhe) */
+const SLOPE = 0.008
+
+/**
+ * Steckt ein Oberteil in der Hose, endet es am Bund. Was in der Nähe tiefer hängt, sind Reste von
+ * Gürtel oder Hose. Kurze Ärmel enden weit darüber, lange weit darunter und außen, sie bleiben.
+ * Ändert alpha direkt.
+ */
+export function trimHem(alpha: Uint8ClampedArray, w: number, h: number): void {
+  const measured = measureHem((i) => alpha[i]! > 127, w, h)
+  if (!measured) return
+  const { lowest, middle, hem } = measured
+  const limit = Math.round(hem + h * SLOPE)
+  for (const direction of [-1, 1])
+    for (let x = middle; x >= 0 && x < w && lowest[x]! > hem - h * 0.03 && lowest[x]! < hem + h * 0.06; x += direction)
+      for (let y = limit; y < h; y++) alpha[y * w + x] = 0
+}
+
 /**
  * Verlängert ein Oberteil, das in der Hose steckt, nach unten. Sonst bliebe eine Lücke, sobald
  * eine andere Hose tiefer sitzt. Der Stoff über dem Saum wird dafür nach unten gespiegelt.
  * Ändert image (RGBA) direkt.
  */
 export function extendHem(image: Uint8ClampedArray, w: number, h: number): void {
-  const lowest = new Int32Array(w).fill(-1)
-  let sum = 0
-  let count = 0
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (image[(y * w + x) * 4 + 3]! > 127) {
-        lowest[x] = y
-        sum += x
-        count++
-      }
-  if (!count) return
-
-  const middle = Math.round(sum / count)
-  const around = Array.from(lowest.slice(Math.max(0, middle - Math.round(w * 0.04)), middle + Math.round(w * 0.04)))
-  const hem = around.sort((a, b) => a - b)[around.length >> 1]!
+  const measured = measureHem((i) => image[i * 4 + 3]! > 127, w, h)
+  if (!measured) return
+  const { lowest, middle, hem } = measured
   // Je Spalte zählt der durchgehende Stoff: Unter einer Kerbe kann noch ein loser Rest hängen
   const start = Math.max(0, Math.round(hem - h * 0.12))
   for (let x = 0; x < w; x++) {

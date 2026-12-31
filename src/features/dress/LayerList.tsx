@@ -1,6 +1,7 @@
 import { useWardrobe } from '../../app/WardrobeProvider'
 import { Button } from '../../components/Button'
 import { IconButton } from '../../components/IconButton'
+import { Picture } from '../../components/Picture'
 import { defaultOrder, resolveLayers, sameLayers } from '../../domain/outfit'
 import styles from './LayerList.module.css'
 
@@ -14,7 +15,7 @@ export function LayerList() {
       <ol className={styles.list}>
         {topFirst.map(({ garment, variant }, index) => (
           <li key={garment.id}>
-            <img src={garment.productImage} alt="" />
+            <Picture image={garment.productImage} />
             <span>
               {garment.name}
               {garment.variants.length > 1 && <small>{variant.label}</small>}

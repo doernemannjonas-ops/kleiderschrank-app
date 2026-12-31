@@ -1,22 +1,25 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useAction } from '../../app/notices'
 import { Button } from '../../components/Button'
 import { Segmented } from '../../components/Segmented'
 import { Slider } from '../../components/Slider'
 import { useGesture } from '../../components/useGesture'
 import { Workspace } from '../../components/Workspace'
 import type { BodyBox } from '../../cutout/parts'
-import { CANVAS } from '../../domain/types'
+import { Picture } from '../../components/Picture'
+import type { ImageRef } from '../../domain/types'
 import styles from './CutStep.module.css'
-import { MaskEditor, type CutResult, type Subject } from './maskEditor'
+import { MaskEditor, type Point, type Subject } from './maskEditor'
 
-export type { CutResult } from './maskEditor'
+type Tool = 'tap' | 'keep' | 'remove' | 'move'
 
-const TOOLS = [
+const TOOLS: { id: Tool; label: string }[] = [
   { id: 'keep', label: 'Behalten' },
   { id: 'remove', label: 'Entfernen' },
   { id: 'move', label: 'Bewegen' },
-] as const
-type Tool = (typeof TOOLS)[number]['id']
+]
+/** Bei Produktfotos genügt es meist, das Teil anzutippen. */
+const PRODUCT_TOOLS: typeof TOOLS = [{ id: 'tap', label: 'Antippen' }, ...TOOLS]
 
 const ZOOM = { min: 1, max: 8 }
 const HOME = { x: 0, y: 0, zoom: 1 }
@@ -27,7 +30,6 @@ const MESSAGES = {
   failed: 'Die Erkennung ist nicht verfügbar. Male mit „Behalten“ an, was bleiben soll.',
   cutOff: 'Das Teil ist unten abgeschnitten. Besser ist ein Foto, das es ganz zeigt.',
   nothing: 'Es ist noch nichts ausgewählt.',
-  full: 'Speichern fehlgeschlagen. Ist auf dem Gerät noch Platz frei?',
 }
 
 interface Props {
@@ -37,20 +39,24 @@ interface Props {
   initial?: HTMLCanvasElement
   subject: Subject
   /** Oberteil, das in der Hose steckt */
-  tucked: boolean
+  tucked?: boolean
   /** Basisbild für die Vorschau */
-  baseImage?: string
+  baseImage?: ImageRef
   /** Lage des Körpers auf dem Basisbild */
   reference?: BodyBox | null
-  onSave: (result: CutResult) => Promise<void>
+  /** Beschriftung des Knopfs zum Abschließen */
+  saveLabel?: string
+  /** Bekommt die fertige Maske. Liefert false, wenn nichts ausgewählt ist. */
+  onSave: (editor: MaskEditor) => Promise<boolean>
 }
 
-export function CutStep({ title, photo, initial, subject, tucked, baseImage, reference, onSave }: Props) {
+export function CutStep({ title, photo, initial, subject, tucked = false, baseImage, reference, saveLabel = 'Speichern', onSave }: Props) {
   const view = useRef<HTMLCanvasElement>(null)
   const cursor = useRef<HTMLDivElement>(null)
   const [editor] = useState(() => new MaskEditor(photo, tucked))
   const [message, setMessage] = useState<keyof typeof MESSAGES | null>('detecting')
-  const [tool, setTool] = useState<Tool>('keep')
+  const isProduct = subject === 'product'
+  const [tool, setTool] = useState<Tool>(isProduct && !initial ? 'tap' : 'keep')
   const [brush, setBrush] = useState(28)
   const [preview, setPreview] = useState(false)
   const [camera, setCamera] = useState(HOME)
@@ -58,7 +64,10 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
   const [saving, setSaving] = useState(false)
   const fingers = useRef(new Set<number>())
   const painting = useRef(false)
+  /** Angetippte Stelle, gilt erst beim Loslassen: Ein zweiter Finger will zoomen */
+  const tapped = useRef<Point>(undefined)
   const frameRequest = useRef(0)
+  const { run } = useAction()
   const isBusy = message === 'detecting' || saving
 
   const draw = useCallback(() => {
@@ -70,11 +79,14 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
     })
   }, [editor])
 
-  const detect = useCallback(async () => {
+  const detect = useCallback(async (tap?: Point) => {
     setMessage('detecting')
     setPreview(false)
     draw()
-    const result = await editor.detect(subject, reference).catch(() => 'failed' as const)
+    const result = await editor.detect(subject, reference, tap).catch((error: unknown) => {
+      console.warn(error)
+      return 'failed' as const
+    })
     setMessage(result === 'found' ? null : result)
     setCanUndo(false)
     draw()
@@ -92,7 +104,7 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
   /** Bildschirmpunkt → Leinwand, berücksichtigt Zoom und Verschiebung */
   const toCanvas = (event: PointerEvent) => {
     const box = view.current!.getBoundingClientRect()
-    const unit = CANVAS.width / box.width
+    const unit = photo.width / box.width
     return { x: (event.clientX - box.left) * unit, y: (event.clientY - box.top) * unit, unit }
   }
 
@@ -125,7 +137,7 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
 
   const showCursor = (event: PointerEvent) => {
     const circle = cursor.current!
-    circle.hidden = tool === 'move' || preview || isBusy
+    circle.hidden = tool === 'move' || tool === 'tap' || preview || isBusy
     const [x, y] = fromCenter(event.currentTarget, event.clientX, event.clientY)
     circle.style.translate = `${x}px ${y}px`
   }
@@ -142,8 +154,13 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
         draw()
         return
       }
+      if (fingers.current.size > 1) tapped.current = undefined
       if (tool === 'move' || preview || isBusy || fingers.current.size > 1 || event.button !== 0) return
       const { x, y, unit } = toCanvas(event)
+      if (tool === 'tap') {
+        tapped.current = { x: x / photo.width, y: y / photo.height }
+        return
+      }
       painting.current = true
       setMessage(null)
       editor.begin({ tool, size: brush * unit, points: [{ x, y }] })
@@ -161,9 +178,13 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
     onPointerUp: (event: PointerEvent) => {
       gesture.onPointerUp(event)
       stopPainting(event)
+      const tap = tapped.current
+      tapped.current = undefined
+      if (tap && tap.x >= 0 && tap.x <= 1 && tap.y >= 0 && tap.y <= 1) void detect(tap)
     },
     onPointerCancel: (event: PointerEvent) => {
       gesture.onPointerCancel(event)
+      tapped.current = undefined
       stopPainting(event)
     },
     onPointerLeave: () => {
@@ -195,23 +216,23 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
   }
   const save = async () => {
     setSaving(true)
-    try {
-      const result = await editor.export()
-      if (result) await onSave(result)
-      else setMessage('nothing')
-    } catch {
-      setMessage('full')
-    }
+    await run(async () => {
+      if (!(await onSave(editor))) setMessage('nothing')
+    })
     setSaving(false)
   }
 
   return (
     <Workspace
       title={title}
-      hint="Rot wird entfernt. Mit einem Finger malen, mit zwei Fingern oder dem Mausrad zoomen."
+      hint={
+        isProduct
+          ? 'Rot wird entfernt. Stimmt die Auswahl nicht, tippe das Teil an. Mit zwei Fingern oder dem Mausrad zoomen.'
+          : 'Rot wird entfernt. Mit einem Finger malen, mit zwei Fingern oder dem Mausrad zoomen.'
+      }
       stageProps={{
         ref: stage,
-        className: tool === 'move' ? undefined : styles.painting,
+        className: `${styles.stage} ${tool === 'move' ? '' : styles.painting}`,
         onKeyDown: (event) => {
           if ((event.ctrlKey || event.metaKey) && event.key === 'z' && canUndo) undo()
         },
@@ -223,26 +244,31 @@ export function CutStep({ title, photo, initial, subject, tucked, baseImage, ref
             className={styles.frame}
             role="img"
             aria-label={preview ? 'Vorschau' : 'Foto mit Maske'}
-            style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}
+            style={{
+              '--ratio': photo.width / photo.height,
+              transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`,
+            } as CSSProperties}
           >
-            {preview && baseImage && <img src={baseImage} alt="" draggable={false} />}
-            <canvas ref={view} width={CANVAS.width} height={CANVAS.height} />
+            {preview && baseImage && <Picture image={baseImage} />}
+            <canvas ref={view} width={photo.width} height={photo.height} />
           </div>
           <div ref={cursor} className={styles.cursor} style={{ width: brush, height: brush }} hidden />
-          <p role="status" className={styles.message}>{saving ? 'Wird gespeichert …' : message && MESSAGES[message]}</p>
+          <p role="status" className={styles.message}>{saving ? 'Wird gespeichert …' : message && (isProduct && message === 'empty' ? 'Nichts erkannt. Tippe das Teil an.' : MESSAGES[message])}</p>
         </>
       }
       actions={
         <>
           <Button look="text" disabled={!canUndo || isBusy || preview} onClick={undo}>Rückgängig</Button>
           <Button disabled={isBusy} aria-pressed={preview} onClick={togglePreview}>{preview ? 'Bearbeiten' : 'Vorschau'}</Button>
-          <Button look="solid" disabled={isBusy} onClick={() => void save()}>Speichern</Button>
+          <Button look="solid" disabled={isBusy} onClick={() => void save()}>{saveLabel}</Button>
         </>
       }
     >
       <div className={styles.tools}>
-        <Segmented label="Werkzeug" options={[...TOOLS]} value={tool} onChange={setTool} />
-        <Button look="text" className={styles.again} disabled={isBusy} onClick={() => void detect()}>Neu erkennen</Button>
+        <Segmented label="Werkzeug" options={isProduct ? PRODUCT_TOOLS : TOOLS} value={tool} onChange={setTool} />
+        {!isProduct && (
+          <Button look="text" className={styles.again} disabled={isBusy} onClick={() => void detect()}>Neu erkennen</Button>
+        )}
       </div>
       <Slider label="Pinsel" display={`${brush} px`} min={6} max={90} step={2} value={brush} onChange={setBrush} />
     </Workspace>

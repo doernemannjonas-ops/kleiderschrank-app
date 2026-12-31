@@ -51,6 +51,12 @@ export function resample(src: Float32Array, sw: number, sh: number, w: number, h
   return out
 }
 
+/** Behält nur Stellen, die breiter als 2r+1 sind. Schmales verschwindet. */
+export function opened(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
+  const core = Float32Array.from(boxBlur(Float32Array.from(mask), w, h, r), (v) => (v > 0.999 ? 1 : 0))
+  return Uint8Array.from(boxBlur(core, w, h, r), (v, i) => (mask[i] && v > 1e-6 ? 1 : 0))
+}
+
 /** Zusammenhängende Flächen: Nummer je Pixel (0 = nicht gesetzt) und Größe je Nummer. */
 export function components(mask: Uint8Array, w: number, h: number) {
   const labels = new Int32Array(mask.length)

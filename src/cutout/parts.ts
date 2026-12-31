@@ -1,5 +1,5 @@
 import type { Category } from '../domain/types'
-import { boxBlur, components, tidy } from './grid'
+import { boxBlur, components, opened, tidy } from './grid'
 
 /** Wahrscheinlichkeit je Klasse und Pixel, dazu das Foto in derselben Größe (RGBA). */
 export interface Segmentation {
@@ -189,6 +189,22 @@ function straightHem(trousers: Uint8Array, w: number, start: number): Uint8Array
   return out
 }
 
+/**
+ * Am Bund eines eingesteckten Oberteils: Was dort farblich nicht zum Stoff weiter oben passt,
+ * ist Gürtel oder Hose und entfällt samt allem, was in derselben Spalte direkt darunter liegt.
+ */
+function cutAtBelt(photo: Uint8ClampedArray, top: Uint8Array, upper: Uint8Array, w: number, start: number): Uint8Array {
+  const tones = palette(photo, upper).filter((t) => t.share > 0.02)
+  const h = top.length / w
+  const foreign = top.map((v, i) =>
+    v && i >= start * w && tones.every((t) => distance(colorAt(photo, i), t.color) > 50) ? 1 : 0)
+  const out = top.slice()
+  opened(foreign, w, h, 1).forEach((v, i) => {
+    if (v) for (let j = i; j < out.length && out[j]; j += w) out[j] = 0
+  })
+  return out
+}
+
 /** Endet die Person deutlich über den Füßen des Basisbilds, sind sie auf dem Foto nicht zu sehen. */
 const isCropped = (body: BodyBox, reference?: BodyBox | null) => !!reference && body.bottom < reference.bottom - 0.06
 
@@ -206,7 +222,9 @@ export function findGarment(s: Segmentation, category: Category, reference?: Bod
   const person = personMask(s)
   const top = body.top * h
   const cropped = isCropped(body, reference)
-  const size = (cropped ? reference!.bottom : body.bottom) * h - top
+  // Fehlen auf dem Foto nur die Zehen, wären alle Höhen sonst etwas zu klein gerechnet
+  const isShort = reference && body.bottom < reference.bottom - 0.015
+  const size = (isShort ? reference.bottom : body.bottom) * h - top
   const center = body.headX * w
   /** Höhe am Körper: 0 = Scheitel, 1 = Sohle */
   const level = (i: number) => (Math.floor(i / w) - top) / size
@@ -229,6 +247,8 @@ export function findGarment(s: Segmentation, category: Category, reference?: Bod
   let found: Uint8Array = clothes
   if (count(upper) > enough && count(lower) > enough)
     found = category === 'bottoms' ? divide(photo, clothes, lower, upper, w) : divide(photo, clothes, upper, lower, w)
+
+  if (category === 'tops' && tucked && count(upper) > enough) found = cutAtBelt(photo, found, upper, w, Math.round(top + size * 0.4))
 
   if (category === 'bottoms' && !cropped) {
     // Socken gehören nicht zur Hose. Fraglich ist nur der Bereich um den Knöchel.

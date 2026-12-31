@@ -1,17 +1,19 @@
+import type { ImageRef } from '../domain/types'
+import { Picture } from './Picture'
 import styles from './ProductTile.module.css'
 
 interface Props {
-  image: string
+  image: ImageRef | null
   name: string
   selected?: boolean
   onClick: () => void
 }
 
-/** Produktbild auf einheitlichem Hintergrund mit Namen darunter. */
+/** Kleines Produktbild auf einheitlichem Hintergrund zum An- und Ausziehen. */
 export function ProductTile({ image, name, selected = false, onClick }: Props) {
   return (
     <button type="button" className={styles.tile} aria-pressed={selected} onClick={onClick}>
-      <img src={image} alt="" draggable={false} />
+      <Picture image={image} />
       <span>{name}</span>
     </button>
   )
