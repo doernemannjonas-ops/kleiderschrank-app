@@ -6,6 +6,8 @@ export interface Segmentation {
   width: number
   height: number
   background: Float32Array
+  /** Gesichtshaut */
+  face: Float32Array
   clothes: Float32Array
   /** Schuhe, Hüte, Taschen und Ähnliches */
   others: Float32Array
@@ -142,8 +144,14 @@ function divide(photo: Uint8ClampedArray, area: Uint8Array, wanted: Uint8Array, 
   return label.map((l) => (l === 1 ? 1 : 0))
 }
 
-/** Vorschlag, welche Pixel zum Kleidungsstück gehören. */
-export function findGarment(s: Segmentation, category: Category): Uint8Array {
+/** Endet die Person deutlich über den Füßen des Basisbilds, sind sie auf dem Foto nicht zu sehen. */
+const isCropped = (body: BodyBox, reference?: BodyBox | null) => !!reference && body.bottom < reference.bottom - 0.06
+
+/**
+ * Vorschlag, welche Pixel zum Kleidungsstück gehören. Das Foto liegt schon passend zum
+ * Basisbild. Dessen Körper (reference) hilft, wenn das Foto die Füße nicht zeigt.
+ */
+export function findGarment(s: Segmentation, category: Category, reference?: BodyBox | null): Uint8Array {
   const { width: w, height: h, photo } = s
   const body = measureBody(s)
   const empty = new Uint8Array(w * h)
@@ -151,7 +159,8 @@ export function findGarment(s: Segmentation, category: Category): Uint8Array {
 
   const person = personMask(s)
   const top = body.top * h
-  const size = (body.bottom - body.top) * h
+  const cropped = isCropped(body, reference)
+  const size = (cropped ? reference!.bottom : body.bottom) * h - top
   const center = body.headX * w
   /** Höhe am Körper: 0 = Scheitel, 1 = Sohle */
   const level = (i: number) => (Math.floor(i / w) - top) / size
@@ -166,7 +175,11 @@ export function findGarment(s: Segmentation, category: Category): Uint8Array {
 
   const clothes = select(person, (i) => s.clothes[i]! > LIKELY && person[i] === 1)
   const upper = select(clothes, (i) => clothes[i] === 1 && level(i) < 0.36)
-  const lower = select(clothes, (i) => clothes[i] === 1 && level(i) > (category === 'jackets' ? 0.75 : 0.6))
+  // Ab hier abwärts ist es sicher die Hose. Endet das Foto vorher, zählt sein unterer Rand.
+  const legs = category === 'jackets' ? 0.75 : 0.6
+  const end = (body.bottom * h - top) / size
+  const lower = select(clothes, (i) => clothes[i] === 1 && level(i) > Math.min(legs, Math.max(0.55, end - 0.08)))
+  if (cropped && category === 'bottoms' && count(lower) <= enough) return empty
   let found: Uint8Array = clothes
   if (count(upper) > enough && count(lower) > enough)
     found = category === 'bottoms' ? divide(photo, clothes, lower, upper, w) : divide(photo, clothes, upper, lower, w)
@@ -182,4 +195,12 @@ export function findGarment(s: Segmentation, category: Category): Uint8Array {
     }
   }
   return tidy(found, w, h, 0.03)
+}
+
+/** Läuft das Kleidungsstück unten aus dem Foto heraus? */
+export function isCutOff(s: Segmentation, garment: Uint8Array, reference?: BodyBox | null): boolean {
+  const body = measureBody(s)
+  if (!body || !isCropped(body, reference)) return false
+  const row = Math.round(body.bottom * s.height - s.height * 0.01) * s.width
+  return garment.subarray(row, row + s.width).reduce((sum, v) => sum + v, 0) > s.width * 0.03
 }

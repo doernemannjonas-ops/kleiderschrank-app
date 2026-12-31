@@ -216,6 +216,56 @@ test('erkennt Person und Kleidung automatisch', async ({ page, request }) => {
   expect(await opacityAt(jeans, 0.5, 0.1)).toBe(0) // Gesicht
 })
 
+test('richtet Oberkörperfotos am Kopf aus', async ({ page, request }) => {
+  const response = await request.get(SAMPLE, { timeout: 8000 }).catch(() => null)
+  test.skip(!response?.ok(), 'Beispielbild nicht erreichbar')
+  const sample = await response!.body()
+  // Vom Scheitel bis zur Mitte der Oberschenkel, vergrößert wie mit Zoom aufgenommen
+  const crop = { x: 87, y: 20, width: 465, height: 620 }
+  const zoomed = await page.evaluate(
+    async ({ base64, crop }) => {
+      const img = new Image()
+      img.src = `data:image/jpeg;base64,${base64}`
+      await img.decode()
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1536, height: 2048 })
+      canvas.getContext('2d')!.drawImage(img, crop.x, crop.y, crop.width, crop.height, 0, 0, 1536, 2048)
+      return canvas.toDataURL('image/jpeg', 0.92).split(',')[1]!
+    },
+    { base64: sample.toString('base64'), crop },
+  )
+  /** Lage des Fotos in Prozent der Leinwand */
+  const position = () =>
+    page.locator('[role="img"] > div').first().evaluate((el) => {
+      const { left, top, width } = (el as HTMLElement).style
+      return { left: parseFloat(left), top: parseFloat(top), width: parseFloat(width) }
+    })
+
+  await link(page, 'Basisbild wählen').click()
+  await choosePhoto(page, { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: sample })
+  const base = await position()
+  await button(page, 'Weiter').click()
+  await ready(page)
+  await button(page, 'Speichern').click()
+
+  await link(page, 'Teil hinzufügen').click()
+  await page.getByLabel('Name').fill('Shirt')
+  await choosePhoto(page, { name: 'oben.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(zoomed, 'base64') })
+  await expect(page.getByText('Achte auf Kopf und Schultern.')).toBeVisible()
+  const found = await position()
+  const unit = base.width / 638 // Prozent der Leinwandbreite je Pixel des Beispielbilds
+  expect(Math.abs(found.width - crop.width * unit)).toBeLessThan(1)
+  expect(Math.abs(found.left - (base.left + crop.x * unit))).toBeLessThan(1)
+  expect(Math.abs(found.top - (base.top + (crop.y * unit * 2) / 3))).toBeLessThan(1)
+
+  await button(page, 'Weiter').click()
+  await ready(page)
+  await button(page, 'Speichern').click()
+  const shirt = page.locator('[data-layer]')
+  await expect(shirt).toHaveCount(1)
+  expect(await opacityAt(shirt, 0.5, 0.3)).toBeGreaterThan(200) // Brust
+  expect(await opacityAt(shirt, 0.42, 0.6)).toBe(0) // Oberschenkel
+})
+
 test('die Seite darf keine fremden Adressen ansprechen', async ({ page }) => {
   const blocked = await page.evaluate(async () => {
     const violation = new Promise((resolve) => document.addEventListener('securitypolicyviolation', (e) => resolve(e.effectiveDirective), { once: true }))

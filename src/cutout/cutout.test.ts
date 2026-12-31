@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { boxBlur, components, resample, tidy } from './grid'
-import { findGarment, measureBody, type Segmentation } from './parts'
-import { alignBody, IDEAL_BODY, isAligned, zoomPlacement } from './placement'
+import { applyShift, headArea, matchHeads, measureHead, placeHead } from './headMatch'
+import { findGarment, isCutOff, measureBody, type Segmentation } from './parts'
+import { alignBody, IDEAL_BODY, isAligned, isNear, zoomPlacement } from './placement'
 import { applyMask, refineMask } from './refine'
 
 const W = 100
@@ -17,7 +18,7 @@ const BLACK: Rgb = [35, 35, 38]
 function person(clothing: (x: number, y: number) => Rgb | null, shoes = false): Segmentation {
   const s: Segmentation = {
     width: W, height: H,
-    background: new Float32Array(W * H), clothes: new Float32Array(W * H), others: new Float32Array(W * H),
+    background: new Float32Array(W * H), face: new Float32Array(W * H), clothes: new Float32Array(W * H), others: new Float32Array(W * H),
     photo: new Uint8ClampedArray(W * H * 4),
   }
   for (let y = 0; y < H; y++)
@@ -33,6 +34,7 @@ function person(clothing: (x: number, y: number) => Rgb | null, shoes = false): 
       const cloth = inside && !inHead ? clothing(x, y) : null
       const isShoe = shoes && inLegs && y > 134
       s.background[i] = inside ? 0 : 1
+      s.face[i] = inHead ? 1 : 0
       s.clothes[i] = cloth && !isShoe ? 1 : 0
       s.others[i] = isShoe ? 1 : 0
       // leichtes, festes Rauschen wie bei echtem Stoff
@@ -88,6 +90,88 @@ describe('Erkennung der Kleidungsstücke', () => {
     empty.background.fill(1)
     expect(measureBody(empty)).toBeNull()
     expect(findGarment(empty, 'tops').includes(1)).toBe(false)
+  })
+})
+
+describe('Oberkörperfotos', () => {
+  const outfit = person((_, y) => (y < 74 ? WHITE : BLUE))
+  const reference = measureBody(outfit)!
+
+  /** Foto endet bei dieser Zeile, darunter ist nur noch Hintergrund */
+  const cropAt = (row: number) => {
+    const s = person((_, y) => (y < 74 ? WHITE : BLUE))
+    for (const map of [s.clothes, s.others, s.face]) map.fill(0, row * W)
+    s.background.fill(1, row * W)
+    return s
+  }
+
+  it('trennt Oberteil und Hose auch ohne Füße am Saum', () => {
+    for (const row of [92, 100, 115]) {
+      const top = findGarment(cropAt(row), 'tops', reference)
+      expect([at(top, 50, 40), at(top, 50, 71), at(top, 50, 77), at(top, 55, 88)]).toEqual([1, 1, 0, 0])
+      const jacket = findGarment(cropAt(row), 'jackets', reference)
+      expect([at(jacket, 50, 71), at(jacket, 55, 88)]).toEqual([1, 0])
+    }
+  })
+
+  it('meldet Teile, die unten aus dem Foto laufen', () => {
+    const cropped = cropAt(100)
+    expect(isCutOff(cropped, findGarment(cropped, 'tops', reference), reference)).toBe(false)
+    expect(isCutOff(cropped, findGarment(cropped, 'bottoms', reference), reference)).toBe(true)
+    expect(isCutOff(outfit, findGarment(outfit, 'bottoms', reference), reference)).toBe(false)
+  })
+
+  it('erfindet keine Hose, wenn sie nicht im Bild ist', () => {
+    expect(findGarment(cropAt(70), 'bottoms', reference).includes(1)).toBe(false)
+  })
+
+  it('findet den Kopf und legt ihn auf den des Basisbilds', () => {
+    const head = measureHead(outfit)!
+    expect(head.top).toBeCloseTo(10 / H, 2)
+    expect(head.chin).toBeCloseTo(30 / H, 2)
+    const photo = { width: 1536, height: 2048 }
+    const target = { top: 0.05, chin: 0.17, x: 0.5 }
+    const p = placeHead(photo, head, target)
+    expect(p.y + head.chin * photo.height * p.scale).toBeCloseTo(target.chin * 1800)
+    expect(p.x + head.x * photo.width * p.scale).toBeCloseTo(600)
+  })
+
+  it('gleicht Versatz und Größe am Kopf genau aus', () => {
+    // Ovaler Kopf mit Gesicht und Schultern, einmal richtig und einmal verschoben und vergrößert
+    const size = 128
+    const portrait = (scale: number, mx: number, my: number, shoulders: number): Segmentation => {
+      const map = () => new Float32Array(size * size)
+      const s: Segmentation = { width: size, height: size, background: map(), face: map(), clothes: map(), others: map(), photo: new Uint8ClampedArray(size * size * 4) }
+      const soft = (v: number) => Math.min(1, Math.max(0, 0.5 - v * 12))
+      for (let i = 0; i < size * size; i++) {
+        const x = ((i % size) - 64 - mx) / scale
+        const y = (Math.floor(i / size) - 64 - my) / scale
+        const skull = soft(Math.hypot(x / 19, (y + 19) / 26) - 1)
+        const body = soft(Math.max(Math.abs(x) / shoulders, (12 - y) / 4 + 1) - 1)
+        s.background[i] = 1 - Math.max(skull, body)
+        s.face[i] = soft(Math.hypot(x / 15, (y + 13) / 18) - 1)
+      }
+      return s
+    }
+    // Auf dem neuen Foto machen dickere Ärmel die Schultern breiter
+    const shift = matchHeads(portrait(1, 0, 0, 40), portrait(1.08, 5, -4, 46))
+    expect(shift.scale).toBeCloseTo(1 / 1.08, 2)
+    expect(Math.abs(shift.dx + 5 * shift.scale)).toBeLessThan(0.7)
+    expect(Math.abs(shift.dy - 4 * shift.scale)).toBeLessThan(0.7)
+  })
+
+  it('rechnet den Versatz auf die Leinwand um', () => {
+    const area = headArea({ top: 0.05, chin: 0.17, x: 0.5 })
+    expect(area.x + area.size / 2).toBeCloseTo(600)
+    const p = applyShift({ x: 100, y: 50, scale: 2 }, { dx: 10, dy: -5, scale: 1 }, area, 256)
+    expect(p).toEqual({ x: 100 + (10 * area.size) / 256, y: 50 - (5 * area.size) / 256, scale: 2 })
+  })
+
+  it('erkennt fast gleiche Platzierungen', () => {
+    const photo = { width: 1536, height: 2048 }
+    const p = { x: 10, y: -20, scale: 0.9 }
+    expect(isNear(photo, p, { x: 20, y: -30, scale: 0.91 })).toBe(true)
+    expect(isNear(photo, p, { x: 10, y: -20, scale: 1.1 })).toBe(false)
   })
 })
 

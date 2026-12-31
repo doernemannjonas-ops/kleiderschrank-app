@@ -4,6 +4,7 @@ import { Segmented } from '../../components/Segmented'
 import { Slider } from '../../components/Slider'
 import { useGesture } from '../../components/useGesture'
 import { Workspace } from '../../components/Workspace'
+import type { BodyBox } from '../../cutout/parts'
 import { CANVAS } from '../../domain/types'
 import styles from './CutStep.module.css'
 import { MaskEditor, type CutResult, type Subject } from './maskEditor'
@@ -24,6 +25,7 @@ const MESSAGES = {
   detecting: 'Wird freigestellt …',
   empty: 'Nichts erkannt. Male mit „Behalten“ an, was bleiben soll.',
   failed: 'Die Erkennung ist nicht verfügbar. Male mit „Behalten“ an, was bleiben soll.',
+  cutOff: 'Das Teil ist unten abgeschnitten. Besser ist ein Foto, das es ganz zeigt.',
   nothing: 'Es ist noch nichts ausgewählt.',
   full: 'Speichern fehlgeschlagen. Ist auf dem Gerät noch Platz frei?',
 }
@@ -36,10 +38,12 @@ interface Props {
   subject: Subject
   /** Basisbild für die Vorschau */
   baseImage?: string
+  /** Lage des Körpers auf dem Basisbild */
+  reference?: BodyBox | null
   onSave: (result: CutResult) => Promise<void>
 }
 
-export function CutStep({ title, photo, initial, subject, baseImage, onSave }: Props) {
+export function CutStep({ title, photo, initial, subject, baseImage, reference, onSave }: Props) {
   const view = useRef<HTMLCanvasElement>(null)
   const cursor = useRef<HTMLDivElement>(null)
   const [editor] = useState(() => new MaskEditor(photo))
@@ -68,11 +72,11 @@ export function CutStep({ title, photo, initial, subject, baseImage, onSave }: P
     setMessage('detecting')
     setPreview(false)
     draw()
-    const found = await editor.detect(subject).catch(() => null)
-    setMessage(found === null ? 'failed' : found ? null : 'empty')
+    const result = await editor.detect(subject, reference).catch(() => 'failed' as const)
+    setMessage(result === 'found' ? null : result)
     setCanUndo(false)
     draw()
-  }, [editor, subject, draw])
+  }, [editor, subject, reference, draw])
 
   useEffect(() => {
     if (!initial) void detect()

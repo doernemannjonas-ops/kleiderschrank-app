@@ -1,5 +1,5 @@
 import { CANVAS } from '../domain/types'
-import type { Placement } from './placement'
+import type { Placement, Size } from './placement'
 
 /** Größte Kantenlänge, mit der gearbeitet wird. Mehr bringt auf der Leinwand nichts. */
 const MAX_EDGE = 3000
@@ -36,9 +36,9 @@ export function shrink(source: HTMLCanvasElement, width: number, height: number)
   return canvas
 }
 
-/** Foto in Leinwandgröße. Was das Foto nicht abdeckt, bekommt eine neutrale Farbe. */
-export function placePhoto(photo: HTMLCanvasElement, placement: Placement): HTMLCanvasElement {
-  const canvas = createCanvas()
+/** Foto auf der Leinwand. Was das Foto nicht abdeckt, bekommt eine neutrale Farbe. */
+export function placePhoto(photo: HTMLCanvasElement, placement: Placement, size: Size = CANVAS): HTMLCanvasElement {
+  const canvas = createCanvas(size.width, size.height)
   const ctx = context(canvas)
   ctx.fillStyle = '#d8d8d6'
   ctx.fillRect(0, 0, canvas.width, canvas.height)

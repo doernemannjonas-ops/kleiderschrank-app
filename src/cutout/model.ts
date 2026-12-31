@@ -5,11 +5,11 @@ import modelPath from '../assets/modelle/selfie_multiclass_256x256.tflite?url'
 import type { Segmentation } from './parts'
 
 // Reihenfolge der Klassen im Modell selfie_multiclass_256x256
-const CLASS = { background: 0, clothes: 4, others: 5 }
+const CLASS = { background: 0, face: 3, clothes: 4, others: 5 }
 
 let segmenter: Promise<ImageSegmenter> | undefined
 
-/** Lädt Programm und Modell beim ersten Bedarf (rund 30 MB, danach aus dem Browser-Speicher). */
+/** Lädt Programm und Modell beim ersten Bedarf (rund 20 MB, danach aus dem Browser-Speicher). */
 function load(): Promise<ImageSegmenter> {
   segmenter ??= import('@mediapipe/tasks-vision')
     .then(({ ImageSegmenter }) =>
@@ -43,6 +43,7 @@ export async function segment(picture: HTMLCanvasElement): Promise<Segmentation>
     height,
     photo,
     background: read(CLASS.background),
+    face: read(CLASS.face),
     clothes: read(CLASS.clothes),
     others: read(CLASS.others),
   }

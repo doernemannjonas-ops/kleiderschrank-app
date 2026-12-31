@@ -22,6 +22,16 @@ interface Props {
   onPhoto: (file: File) => Promise<void>
 }
 
+const WHOLE_BODY = 'Du musst von Kopf bis Fuß zu sehen sein.'
+const UPPER_BODY = 'Kopf und Oberkörper reichen, solange das Teil ganz zu sehen ist.'
+const VISIBLE: Record<Category, string> = {
+  bottoms: WHOLE_BODY,
+  shoes: WHOLE_BODY,
+  tops: UPPER_BODY,
+  jackets: UPPER_BODY,
+  accessories: UPPER_BODY,
+}
+
 const TITLE = { base: 'Basisbild', garment: 'Teil hinzufügen', variant: '' }
 
 export function ChooseStep({ kind, garment, form, onForm, onPhoto }: Props) {
@@ -73,7 +83,7 @@ export function ChooseStep({ kind, garment, form, onForm, onPhoto }: Props) {
       <p className={styles.hint}>
         {kind === 'base'
           ? 'Ein Foto von dir von vorn, von Kopf bis Fuß, vor einer ruhigen Wand.'
-          : 'Ein Foto, auf dem du das Teil trägst, in derselben Pose wie auf dem Basisbild.'}{' '}
+          : `Ein Foto, auf dem du das Teil trägst, in derselben Pose wie auf dem Basisbild. ${VISIBLE[form.category]}`}{' '}
         Es bleibt auf diesem Gerät.
       </p>
 

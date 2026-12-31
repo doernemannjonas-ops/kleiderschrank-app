@@ -3,20 +3,26 @@ import { BASE_TARGET, goBack, leaveSteps, navigate, NEW_TARGET, redirect, type E
 import { useWardrobe } from '../../app/WardrobeProvider'
 import { measureBody, type BodyBox } from '../../cutout/parts'
 import { openPhoto, placePhoto } from '../../cutout/picture'
-import { alignBody, coverPlacement, IDEAL_BODY, isAligned, type Placement } from '../../cutout/placement'
+import { alignBody, coverPlacement, IDEAL_BODY, isAligned, isNear, type Placement } from '../../cutout/placement'
 import type { BaseSetup } from '../../data/store'
 import { CANVAS, type Category } from '../../domain/types'
+import { alignByHead } from './alignByHead'
 import { AlignStep } from './AlignStep'
 import { CutStep, type CutResult } from './CutStep'
 import { ChooseStep, type GarmentForm } from './ChooseStep'
 import { segmentPicture } from './segmentPicture'
 import { variantChoices } from './variants'
 
-/** Foto samt Lage der Person darauf */
 interface Photo {
   picture: HTMLCanvasElement
-  body: BodyBox | null
+  /** Vorschlag der App für die Lage */
+  automatic: Placement
+  /** Füße nicht im Bild, etwa bei einem Oberkörperfoto */
+  isCropped: boolean
 }
+
+/** Reicht die Person tiefer (Anteil der Fotohöhe), ist sie unten abgeschnitten. */
+const FEET_VISIBLE = 0.985
 
 /** Ausgangspunkt fürs Ausschneiden: das zugeschnittene Foto, bei Korrekturen mit vorhandenem Ausschnitt */
 interface Prepared {
@@ -73,23 +79,30 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
   const choose = async (file: File) => {
     const picture = await openPhoto(file)
     const body = await locateBody(picture)
-    setPhoto({ picture, body })
-    setPlacement(!isBase && isSameSetup({ picture, body }) ? baseSetup!.placement : automatic({ picture, body }))
+    const isCropped = !isBase && body !== null && body.bottom > FEET_VISIBLE
+    const byHead = isCropped ? await matchBaseHead(picture) : null
+    const automatic = byHead ?? (body ? alignBody(picture, body, goal) : coverPlacement(picture))
+    setPhoto({ picture, automatic, isCropped })
+    setPlacement(!isBase && isSameSetup(picture, body, byHead) ? baseSetup!.placement : automatic)
     navigate({ view: 'editor', target, step: 'ausrichten' })
   }
 
+  /** Hierhin gehören Kopf und Füße. */
+  const goal = isBase ? IDEAL_BODY : (baseSetup?.body ?? IDEAL_BODY)
+
   /** Foto vom selben Standort wie das Basisbild? Dann passt dessen Platzierung genauer als jede Messung. */
-  function isSameSetup({ picture, body }: Photo): boolean {
+  function isSameSetup(picture: HTMLCanvasElement, body: BodyBox | null, byHead: Placement | null): boolean {
     if (!baseSetup) return false
-    const { photoSize, placement: basePlacement, body: baseBody } = baseSetup
+    const { photoSize, placement: basePlacement } = baseSetup
     if (photoSize.width !== picture.width || photoSize.height !== picture.height) return false
-    return !body || !baseBody || isAligned(picture, body, basePlacement, baseBody)
+    if (byHead) return isNear(picture, byHead, basePlacement)
+    return !body || !baseSetup.body || isAligned(picture, body, basePlacement, baseSetup.body)
   }
 
-  /** Stellt Kopf und Füße dorthin, wo sie auf dem Basisbild sind. */
-  function automatic({ picture, body }: Photo): Placement {
-    const goal = isBase ? IDEAL_BODY : (baseSetup?.body ?? IDEAL_BODY)
-    return body ? alignBody(picture, body, goal) : coverPlacement(picture)
+  /** Ohne Füße auf dem Foto richtet sich die Lage nach dem Kopf auf dem Basisbild. */
+  async function matchBaseHead(picture: HTMLCanvasElement): Promise<Placement | null> {
+    const stored = await loadPicture()
+    return stored && alignByHead(picture, await openPhoto(stored.photo)).catch(() => null)
   }
 
   const cut = () => {
@@ -132,7 +145,8 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
         placement={placement}
         baseImage={isBase ? undefined : wardrobe.base.image}
         onChange={(change) => setPlacement((p) => p && change(p))}
-        onAutomatic={() => setPlacement(automatic(photo))}
+        isCropped={photo.isCropped}
+        onAutomatic={() => setPlacement(photo.automatic)}
         onDone={cut}
       />
     )
@@ -144,6 +158,7 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
         subject={isBase ? 'person' : (garment?.category ?? form.category)}
         title={isBase ? 'Hintergrund entfernen' : `${garment?.name ?? form.name} ausschneiden`}
         baseImage={isBase ? undefined : wardrobe.base.image}
+        reference={isBase ? undefined : baseSetup?.body}
         onSave={save}
       />
     ) : null

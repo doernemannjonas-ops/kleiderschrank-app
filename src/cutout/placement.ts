@@ -50,3 +50,10 @@ export function isAligned(photo: Size, body: BodyBox, placement: Placement, targ
   ]
   return off.every((value) => Math.abs(value) < TOLERANCE)
 }
+
+/** Liegt das Foto mit beiden Platzierungen fast gleich? */
+export function isNear(photo: Size, a: Placement, b: Placement): boolean {
+  const corners = ({ x, y, scale }: Placement) => [x, y, x + photo.width * scale, y + photo.height * scale]
+  const other = corners(b)
+  return corners(a).every((value, i) => Math.abs(value - other[i]!) < 0.03 * CANVAS.height)
+}

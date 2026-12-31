@@ -1,4 +1,4 @@
-import { findGarment, measureBody, personMask, type BodyBox } from '../../cutout/parts'
+import { findGarment, isCutOff, measureBody, personMask, type BodyBox } from '../../cutout/parts'
 import { context, createCanvas, productPicture, toBlob, visibleBounds } from '../../cutout/picture'
 import { applyMask, refineMask } from '../../cutout/refine'
 import { CANVAS, type Category } from '../../domain/types'
@@ -53,21 +53,21 @@ export class MaskEditor {
     this.reset()
   }
 
-  /** Erkennt das Motiv automatisch. Liefert false, wenn nichts Passendes gefunden wurde. */
-  async detect(subject: Subject): Promise<boolean> {
+  /** Erkennt das Motiv automatisch. reference ist die Lage des Körpers auf dem Basisbild. */
+  async detect(subject: Subject, reference?: BodyBox | null): Promise<'found' | 'empty' | 'cutOff'> {
     this.picture ??= await createImageBitmap(this.photo)
     const ctx = this.start.getContext('2d')!
     ctx.clearRect(0, 0, WIDTH, HEIGHT)
     try {
       const parts = await segmentPicture(this.photo)
       this.body = measureBody(parts)
-      const coarse = subject === 'person' ? personMask(parts) : findGarment(parts, subject)
-      if (!coarse.includes(1)) return false
+      const coarse = subject === 'person' ? personMask(parts) : findGarment(parts, subject, reference)
+      if (!coarse.includes(1)) return 'empty'
       const alpha = refineMask(this.pixels().data, WIDTH, HEIGHT, coarse, parts.width, parts.height)
       const image = new ImageData(WIDTH, HEIGHT)
       alpha.forEach((a, i) => (image.data[i * 4 + 3] = a))
       ctx.putImageData(image, 0, 0)
-      return true
+      return subject !== 'person' && isCutOff(parts, coarse, reference) ? 'cutOff' : 'found'
     } finally {
       this.reset()
     }

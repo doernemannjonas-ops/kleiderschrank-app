@@ -17,6 +17,8 @@ interface Props {
   placement: Placement
   /** Basisbild als Vorlage, fehlt beim Basisbild selbst */
   baseImage?: string
+  /** Füße nicht im Bild */
+  isCropped: boolean
   onChange: (change: (placement: Placement) => Placement) => void
   onAutomatic: () => void
   onDone: () => void
@@ -24,7 +26,7 @@ interface Props {
 
 const percent = (value: number, total: number) => `${(value / total) * 100}%`
 
-export function AlignStep({ photo, placement, baseImage, onChange, onAutomatic, onDone }: Props) {
+export function AlignStep({ photo, placement, baseImage, isCropped, onChange, onAutomatic, onDone }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const picture = useRef<HTMLDivElement>(null)
   const [reference] = useState(placement.scale)
@@ -54,7 +56,7 @@ export function AlignStep({ photo, placement, baseImage, onChange, onAutomatic, 
       title="Foto ausrichten"
       hint={
         baseImage
-          ? 'Bring dich auf dem Foto mit dem Basisbild zur Deckung. Achte auf Kopf, Schultern und Füße.'
+          ? `Bring dich auf dem Foto mit dem Basisbild zur Deckung. Achte auf ${isCropped ? 'Kopf und Schultern' : 'Kopf, Schultern und Füße'}.`
           : 'Scheitel an die obere Linie, Füße an die untere, Körper auf die Mittellinie.'
       }
       stageProps={{ onKeyDown: arrowKeys(nudge), ...gesture }}
