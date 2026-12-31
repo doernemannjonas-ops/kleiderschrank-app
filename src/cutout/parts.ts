@@ -96,6 +96,22 @@ function palette(photo: Uint8ClampedArray, mask: Uint8Array, k = 6): Tone[] {
 const affinity = (c: Rgb, tones: Tone[]) =>
   tones.reduce((sum, t) => sum + t.share * Math.exp(-(distance(c, t.color) ** 2) / 800), 1e-4)
 
+/** Wie sehr gleicht eine Fläche farblich der anderen? 1 = wie diese selbst. */
+function likeness(photo: Uint8ClampedArray, mask: Uint8Array, model: Uint8Array): number {
+  const tones = palette(photo, model)
+  const average = (area: Uint8Array) => {
+    let sum = 0
+    let count = 0
+    for (let i = 0; i < area.length; i++)
+      if (area[i]) {
+        sum += affinity(colorAt(photo, i), tones)
+        count++
+      }
+    return sum / count
+  }
+  return average(mask) / average(model)
+}
+
 /**
  * Teilt eine Fläche zwischen zwei Saaten auf. Jedes Pixel gehört zu der Saat, die auf
  * dem Weg die kleinsten Farbsprünge überwinden muss: Die Grenze liegt so am Saum.
@@ -103,14 +119,14 @@ const affinity = (c: Rgb, tones: Tone[]) =>
 function divide(photo: Uint8ClampedArray, area: Uint8Array, wanted: Uint8Array, unwanted: Uint8Array, w: number): Uint8Array {
   const own = palette(photo, wanted)
   const other = palette(photo, unwanted)
-  const likeness = new Float32Array(area.length)
+  const similar = new Float32Array(area.length)
   for (let i = 0; i < area.length; i++)
     if (area[i]) {
       const c = colorAt(photo, i)
       const a = affinity(c, own)
-      likeness[i] = a / (a + affinity(c, other))
+      similar[i] = a / (a + affinity(c, other))
     }
-  const smooth = boxBlur(likeness, w, area.length / w, 1)
+  const smooth = boxBlur(similar, w, area.length / w, 1)
 
   // Dijkstra mit Eimern: Kosten sind kleine ganze Zahlen
   const label = new Uint8Array(area.length)
@@ -150,8 +166,9 @@ const isCropped = (body: BodyBox, reference?: BodyBox | null) => !!reference && 
 /**
  * Vorschlag, welche Pixel zum Kleidungsstück gehören. Das Foto liegt schon passend zum
  * Basisbild. Dessen Körper (reference) hilft, wenn das Foto die Füße nicht zeigt.
+ * tucked: Oberteil steckt in der Hose, endet also schon am Bund.
  */
-export function findGarment(s: Segmentation, category: Category, reference?: BodyBox | null): Uint8Array {
+export function findGarment(s: Segmentation, category: Category, reference?: BodyBox | null, tucked = false): Uint8Array {
   const { width: w, height: h, photo } = s
   const body = measureBody(s)
   const empty = new Uint8Array(w * h)
@@ -176,13 +193,22 @@ export function findGarment(s: Segmentation, category: Category, reference?: Bod
   const clothes = select(person, (i) => s.clothes[i]! > LIKELY && person[i] === 1)
   const upper = select(clothes, (i) => clothes[i] === 1 && level(i) < 0.36)
   // Ab hier abwärts ist es sicher die Hose. Endet das Foto vorher, zählt sein unterer Rand.
-  const legs = category === 'jackets' ? 0.75 : 0.6
+  const legs = category === 'jackets' ? 0.75 : tucked ? 0.48 : 0.6
   const end = (body.bottom * h - top) / size
   const lower = select(clothes, (i) => clothes[i] === 1 && level(i) > Math.min(legs, Math.max(0.55, end - 0.08)))
   if (cropped && category === 'bottoms' && count(lower) <= enough) return empty
   let found: Uint8Array = clothes
   if (count(upper) > enough && count(lower) > enough)
     found = category === 'bottoms' ? divide(photo, clothes, lower, upper, w) : divide(photo, clothes, upper, lower, w)
+
+  if (category === 'bottoms' && !cropped) {
+    // Socken gehören nicht zur Hose. Fraglich ist nur der Bereich um den Knöchel.
+    const feet = select(found, (i) => found[i] === 1 && level(i) > 0.955)
+    const legsAbove = select(found, (i) => found[i] === 1 && level(i) < 0.88)
+    // Haben die Füße die Farbe der Hose, reicht sie bis zum Boden und bleibt ganz.
+    if (count(feet) > enough / 8 && count(legsAbove) > enough && likeness(photo, feet, legsAbove) < 0.6)
+      found = divide(photo, found, legsAbove, feet, w)
+  }
 
   if (category === 'jackets') {
     // Offene Jacke: Das Shirt in der Brustmitte hat eine andere Farbe als die Ärmel.

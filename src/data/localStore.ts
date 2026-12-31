@@ -1,13 +1,13 @@
 import type { Category, Fit, Garment, Outfit, Variant } from '../domain/types'
 import * as database from './database'
 import { PLACEHOLDER_BASE, PLACEHOLDER_GARMENTS } from './placeholders'
-import type { BaseSetup, Draft, StoredPicture, WardrobeStore } from './store'
+import type { BaseSetup, Draft, NewVariant, StoredPicture, WardrobeStore } from './store'
 
 const PREFIX = 'kleiderschrank.test.'
 const BASE_KEY = 'basis'
 
 type BaseRecord = StoredPicture & { setup: BaseSetup }
-type VariantRecord = StoredPicture & Omit<Variant, 'image'> & { product: Blob }
+type VariantRecord = StoredPicture & Omit<Variant, 'image'> & Pick<NewVariant, 'product' | 'layer'>
 interface GarmentRecord {
   id: string
   name: string
@@ -46,7 +46,7 @@ function toGarment({ id, name, category, variants }: GarmentRecord): Garment {
     label: v.label,
     tucked: v.tucked,
     anchor: v.anchor,
-    image: urlFor(`${id}/${v.id}`, v.cutout),
+    image: urlFor(`${id}/${v.id}`, v.layer ?? v.cutout),
   }))
   return { id, name, category, productImage: urlFor(id, variants[0]!.product), variants: [first!, ...more] }
 }
@@ -90,9 +90,9 @@ export const localStore: WardrobeStore = {
     await database.write('base', BASE_KEY, { photo, cutout, setup } satisfies BaseRecord)
     await keepPictures()
   },
-  saveVariant: async ({ garment, variant, photo, cutout, product }) => {
+  saveVariant: async ({ garment, variant, photo, cutout, product, layer }) => {
     const existing = await loadGarmentRecord(garment.id)
-    const record: VariantRecord = { ...variant, photo, cutout, product }
+    const record: VariantRecord = { ...variant, photo, cutout, product, layer }
     const variants = existing?.variants ?? []
     const isKnown = variants.some((v) => v.id === variant.id)
     const next = isKnown ? variants.map((v) => (v.id === variant.id ? record : v)) : [...variants, record]

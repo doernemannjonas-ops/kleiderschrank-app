@@ -36,6 +36,7 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
   const isBase = target === BASE_TARGET
   const [garmentId, variantId] = target.split('~')
   const garment = wardrobe.catalog.get(garmentId ?? '')
+  const known = garment?.variants.find((v) => v.id === variantId)
   /** Nur die Maske eines gespeicherten Bildes korrigieren */
   const isCorrection = step === 'ausschneiden' && (isBase || variantId !== undefined)
 
@@ -45,6 +46,8 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
     const missing = choices.find((c) => !garment?.variants.some((v) => v.id === c.id))
     return { name: garment?.name ?? '', category, variant: missing ?? choices[0]! }
   })
+  const variant = known ?? form.variant
+  const isTucked = !isBase && (variant.tucked ?? false)
   const [baseSetup, setBaseSetup] = useState<BaseSetup | null>()
   const [photo, setPhoto] = useState<Photo>()
   const [placement, setPlacement] = useState<Placement>()
@@ -119,18 +122,17 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
       await wardrobe.saveBase(stored, setup)
       return photo ? leaveSteps(3) : goBack()
     }
-    const known = garment?.variants.find((v) => v.id === variantId)
-    const choice = known ?? form.variant
     await wardrobe.saveVariant(
       {
         ...stored,
         product: result.product,
+        layer: result.layer,
         garment: {
           id: garment?.id ?? crypto.randomUUID(),
           name: garment?.name ?? form.name.trim(),
           category: garment?.category ?? form.category,
         },
-        variant: { id: choice.id, label: choice.label, tucked: choice.tucked ?? false, anchor: result.anchor },
+        variant: { id: variant.id, label: variant.label, tucked: isTucked, anchor: result.anchor },
       },
       photo !== undefined,
     )
@@ -156,6 +158,7 @@ export function EditorView({ target, step }: { target: string; step: EditorStep 
         photo={prepared.photo}
         initial={prepared.cutout}
         subject={isBase ? 'person' : (garment?.category ?? form.category)}
+        tucked={isTucked}
         title={isBase ? 'Hintergrund entfernen' : `${garment?.name ?? form.name} ausschneiden`}
         baseImage={isBase ? undefined : wardrobe.base.image}
         reference={isBase ? undefined : baseSetup?.body}

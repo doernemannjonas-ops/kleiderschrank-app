@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { extendHem } from './hem'
 import { boxBlur, components, resample, tidy } from './grid'
 import { applyShift, headArea, matchHeads, measureHead, placeHead } from './headMatch'
 import { findGarment, isCutOff, measureBody, type Segmentation } from './parts'
@@ -62,6 +63,13 @@ describe('Erkennung der Kleidungsstücke', () => {
     const bottoms = findGarment(outfit, 'bottoms')
     expect([at(top, 50, 40), at(top, 50, 71), at(top, 50, 77), at(top, 55, 110)]).toEqual([1, 1, 0, 0])
     expect([at(bottoms, 50, 40), at(bottoms, 50, 71), at(bottoms, 50, 77), at(bottoms, 55, 110)]).toEqual([0, 0, 1, 1])
+  })
+
+  it('trennt Socken von der Hose, lässt lange Hosen aber ganz', () => {
+    const socks = findGarment(person((_, y) => (y < 74 ? WHITE : y < 132 ? BLUE : [150, 150, 150])), 'bottoms')
+    expect([at(socks, 55, 100), at(socks, 55, 128), at(socks, 55, 137)]).toEqual([1, 1, 0])
+    const long = findGarment(person((_, y) => (y < 74 ? WHITE : BLUE)), 'bottoms')
+    expect([at(long, 55, 128), at(long, 55, 138)]).toEqual([1, 1])
   })
 
   it('findet Schuhe und lässt Haut weg', () => {
@@ -196,6 +204,22 @@ describe('Kanten', () => {
     expect(wrong / h).toBeLessThan(0.5) // im Schnitt unter einem halben Pixel je Zeile
   })
 
+  it('franst bei gemustertem Stoff nicht aus', () => {
+    const data = photo()
+    for (let i = 0; i < w * h; i++) {
+      const [x, y] = [i % w, Math.floor(i / w)]
+      // Feines Karo, helle Fäden fast in Wandfarbe
+      if (isCloth(x, y) && (x % 4 === 0 || y % 4 === 0)) data.set([200, 195, 186], i * 4)
+    }
+    const alpha = refineMask(data, w, h, coarse, 80, 80)
+    const edges = Array.from({ length: h - 40 }, (_, n) => {
+      const row = Array.from(alpha.subarray((n + 20) * w, (n + 21) * w), (v) => (v > 127 ? 1 : 0) as number)
+      expect(row.filter((v, x) => x > 0 && v !== row[x - 1])).toHaveLength(1) // genau eine Kante je Zeile
+      return row.lastIndexOf(1) + (n + 20) * 0.3
+    })
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(4)
+  })
+
   it('ersetzt am Rand die Wandfarbe durch die Stofffarbe', () => {
     const data = photo()
     const alpha = Uint8ClampedArray.from({ length: w * h }, (_, i) => {
@@ -205,6 +229,46 @@ describe('Kanten', () => {
     applyMask(data, w, h, alpha)
     const edge = Array.from(alpha.keys()).filter((i) => alpha[i] === 120)
     expect(Math.max(...edge.map((i) => data[i * 4]!))).toBeLessThan(BLACK[0] + 5)
+  })
+})
+
+describe('Saum in der Hose', () => {
+  const [w, h] = [200, 300]
+  /** Rumpf mit Saum bei Zeile 150, daneben ein Ärmel, unten ein Rest Hosenbund */
+  const shirt = () => {
+    const data = new Uint8ClampedArray(w * h * 4)
+    for (let y = 40; y < 150; y++)
+      for (let x = 30; x < 140; x++) {
+        const isTorso = x >= 60
+        if (isTorso || y < 90) data.set(y >= 149 ? [255, 255, 255, 255] : [60, 70, 80 + (y % 3), 255], (y * w + x) * 4)
+      }
+    return data
+  }
+  const image = shirt()
+  extendHem(image, w, h)
+  const pixel = (x: number, y: number) => [...image.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)]
+
+  it('reicht mit Stoff unter den Bund', () => {
+    expect(pixel(100, 160).slice(0, 2)).toEqual([60, 70])
+    expect(pixel(100, 160)[3]).toBe(255)
+    expect(pixel(100, 149)[0]).toBe(60) // Rest vom Bund ist überdeckt
+    expect(pixel(100, 172)[3]).toBe(0)
+  })
+  it('läuft seitlich schräg zu und lässt den Ärmel in Ruhe', () => {
+    expect(pixel(61, 160)[3]).toBe(0)
+    expect(pixel(40, 89)[3]).toBe(255)
+    expect(pixel(40, 95)[3]).toBe(0)
+  })
+  it('füllt eine Kerbe im Saum', () => {
+    const notched = shirt()
+    for (let y = 125; y < 147; y++) for (let x = 80; x < 85; x++) notched[(y * w + x) * 4 + 3] = 0
+    extendHem(notched, w, h)
+    for (const y of [124, 130, 145, 160]) expect(notched[(y * w + 82) * 4 + 3]).toBe(255)
+  })
+  it('verträgt ein leeres Bild', () => {
+    const empty = new Uint8ClampedArray(w * h * 4)
+    extendHem(empty, w, h)
+    expect(empty.every((v) => v === 0)).toBe(true)
   })
 })
 

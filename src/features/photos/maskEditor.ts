@@ -1,3 +1,4 @@
+import { extendHem } from '../../cutout/hem'
 import { findGarment, isCutOff, measureBody, personMask, type BodyBox } from '../../cutout/parts'
 import { context, createCanvas, productPicture, toBlob, visibleBounds } from '../../cutout/picture'
 import { applyMask, refineMask } from '../../cutout/refine'
@@ -17,6 +18,8 @@ export interface CutResult {
   photo: Blob
   cutout: Blob
   product: Blob
+  /** Bild für die Puppe, falls es vom Ausschnitt abweicht */
+  layer?: Blob
   anchor: { x: number; y: number }
   body: BodyBox | null
 }
@@ -29,6 +32,8 @@ const { width: WIDTH, height: HEIGHT } = CANVAS
  */
 export class MaskEditor {
   private readonly photo: HTMLCanvasElement
+  /** Oberteil, das in der Hose steckt */
+  private readonly tucked: boolean
   private readonly start = createCanvas()
   private readonly mask = createCanvas()
   private readonly tint = createCanvas()
@@ -36,8 +41,9 @@ export class MaskEditor {
   private picture: ImageBitmap | undefined
   body: BodyBox | null = null
 
-  constructor(photo: HTMLCanvasElement) {
+  constructor(photo: HTMLCanvasElement, tucked: boolean) {
     this.photo = photo
+    this.tucked = tucked
   }
 
   get canUndo() {
@@ -61,7 +67,7 @@ export class MaskEditor {
     try {
       const parts = await segmentPicture(this.photo)
       this.body = measureBody(parts)
-      const coarse = subject === 'person' ? personMask(parts) : findGarment(parts, subject, reference)
+      const coarse = subject === 'person' ? personMask(parts) : findGarment(parts, subject, reference, this.tucked)
       if (!coarse.includes(1)) return 'empty'
       const alpha = refineMask(this.pixels().data, WIDTH, HEIGHT, coarse, parts.width, parts.height)
       const image = new ImageData(WIDTH, HEIGHT)
@@ -106,8 +112,18 @@ export class MaskEditor {
     ctx.drawImage(this.tint, 0, 0)
   }
 
+  /** So erscheint das Teil auf der Puppe. */
+  drawLayer(view: HTMLCanvasElement) {
+    this.drawResult(view)
+    if (!this.tucked) return
+    const ctx = view.getContext('2d')!
+    const image = ctx.getImageData(0, 0, WIDTH, HEIGHT)
+    extendHem(image.data, WIDTH, HEIGHT)
+    ctx.putImageData(image, 0, 0)
+  }
+
   /** Fertiger Ausschnitt mit bereinigten Kanten */
-  drawResult(view: HTMLCanvasElement): Uint8ClampedArray {
+  private drawResult(view: HTMLCanvasElement): Uint8ClampedArray {
     const image = this.pixels()
     const mask = this.mask.getContext('2d')!.getImageData(0, 0, WIDTH, HEIGHT).data
     const alpha = new Uint8ClampedArray(WIDTH * HEIGHT).map((_, i) => mask[i * 4 + 3]!)
@@ -121,9 +137,12 @@ export class MaskEditor {
     const cutout = createCanvas()
     const bounds = visibleBounds(this.drawResult(cutout), WIDTH)
     if (!bounds) return null
+    const layer = this.tucked ? createCanvas() : null
+    if (layer) this.drawLayer(layer)
     return {
       photo: await toBlob(this.photo),
       cutout: await toBlob(cutout),
+      layer: layer ? await toBlob(layer) : undefined,
       product: await toBlob(productPicture(cutout, bounds)),
       anchor: { x: (bounds.left + bounds.right) / 2 / WIDTH, y: (bounds.top + bounds.bottom) / 2 / HEIGHT },
       body: this.body,

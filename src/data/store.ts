@@ -55,6 +55,8 @@ export interface NewVariant extends StoredPicture {
   garment: { id: string; name: string; category: Category }
   variant: { id: string; label: string; tucked: boolean; anchor: { x: number; y: number } }
   product: Blob
+  /** Bild für die Puppe, falls es vom reinen Ausschnitt abweicht */
+  layer?: Blob
 }
 
 export const fitKey = (garmentId: string, variantId: string) => `${garmentId}/${variantId}`

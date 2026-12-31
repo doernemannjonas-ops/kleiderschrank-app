@@ -1,4 +1,4 @@
-import { boxBlur, resample } from './grid'
+import { boxBlur, components, resample } from './grid'
 
 const smoothstep = (low: number, high: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - low) / (high - low)))
@@ -52,31 +52,36 @@ export function refineMask(photo: Uint8ClampedArray, w: number, h: number, coars
   const reach = band * 2 + 4
   const inner = localColor(channels, inside, hw, hh, reach)
   const outer = localColor(channels, outside, hw, hh, reach)
+  // Leicht geglättet entscheiden, sonst franst gemusterter Stoff aus
+  const calm = channels.map((c) => boxBlur(c, hw, hh, 1))
 
-  const alpha = new Uint8ClampedArray(w * h)
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const half = Math.min(hh - 1, y >> 1) * hw + Math.min(hw - 1, x >> 1)
-      const i = y * w + x
-      if (inside[half]) alpha[i] = 255
-      if (inside[half] || outside[half]) continue
-      const guess = smoothstep(0.3, 0.7, soft[half]!)
-      let along = 0
-      let length = 0
-      for (let c = 0; c < 3; c++) {
-        const direction = inner.colors[c]![half]! - outer.colors[c]![half]!
-        along += (photo[i * 4 + c]! - outer.colors[c]![half]!) * direction
-        length += direction * direction
-      }
-      // Bei ähnlichen Farben zählt die grobe Maske mehr
-      const trust = inner.total[half]! > 0 && outer.total[half]! > 0 ? smoothstep(15, 60, Math.sqrt(length)) : 0
-      const exact = length > 0 ? smoothstep(0.2, 0.8, along / length) : guess
-      // Weit weg von der vermuteten Kante darf die Farbe allein nichts mehr umstoßen
-      const limit = smoothstep(0, 0.2, soft[half]!) * exact
-      const matched = Math.max(limit, smoothstep(0.85, 1, soft[half]!))
-      alpha[i] = 255 * (trust * matched + (1 - trust) * guess)
+  const field = new Float32Array(hw * hh)
+  for (let i = 0; i < field.length; i++) {
+    if (inside[i]) field[i] = 1
+    if (inside[i] || outside[i]) continue
+    const guess = smoothstep(0.3, 0.7, soft[i]!)
+    let along = 0
+    let length = 0
+    for (let c = 0; c < 3; c++) {
+      const direction = inner.colors[c]![i]! - outer.colors[c]![i]!
+      along += (calm[c]![i]! - outer.colors[c]![i]!) * direction
+      length += direction * direction
     }
-  return alpha
+    // Bei ähnlichen Farben zählt die grobe Maske mehr
+    const trust = inner.total[i]! > 0 && outer.total[i]! > 0 ? smoothstep(15, 60, Math.sqrt(length)) : 0
+    const exact = length > 0 ? smoothstep(0.2, 0.8, along / length) : guess
+    // Weit weg von der vermuteten Kante darf die Farbe allein nichts mehr umstoßen
+    const limit = smoothstep(0, 0.2, soft[i]!) * exact
+    const matched = Math.max(limit, smoothstep(0.85, 1, soft[i]!))
+    field[i] = trust * matched + (1 - trust) * guess
+  }
+
+  // Kontur beruhigen: Einzelne Fransen und Kerben verschwinden, die Lage der Kante bleibt
+  const contour = boxBlur(boxBlur(field, hw, hh, 2), hw, hh, 1)
+  const { labels, sizes } = components(Uint8Array.from(contour, (v) => (v > 0.2 ? 1 : 0)), hw, hh)
+  const crumb = 0.004 * sizes.slice(1).reduce((sum, size) => sum + size, 0)
+  const clean = contour.map((v, i) => (labels[i] && sizes[labels[i]!]! > crumb ? v : 0))
+  return Uint8ClampedArray.from(resample(clean, hw, hh, w, h), (v) => 255 * smoothstep(0.4, 0.6, v))
 }
 
 /**

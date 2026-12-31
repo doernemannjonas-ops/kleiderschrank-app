@@ -36,6 +36,8 @@ interface Props {
   /** Bereits gespeicherter Ausschnitt, der korrigiert wird */
   initial?: HTMLCanvasElement
   subject: Subject
+  /** Oberteil, das in der Hose steckt */
+  tucked: boolean
   /** Basisbild für die Vorschau */
   baseImage?: string
   /** Lage des Körpers auf dem Basisbild */
@@ -43,10 +45,10 @@ interface Props {
   onSave: (result: CutResult) => Promise<void>
 }
 
-export function CutStep({ title, photo, initial, subject, baseImage, reference, onSave }: Props) {
+export function CutStep({ title, photo, initial, subject, tucked, baseImage, reference, onSave }: Props) {
   const view = useRef<HTMLCanvasElement>(null)
   const cursor = useRef<HTMLDivElement>(null)
-  const [editor] = useState(() => new MaskEditor(photo))
+  const [editor] = useState(() => new MaskEditor(photo, tucked))
   const [message, setMessage] = useState<keyof typeof MESSAGES | null>('detecting')
   const [tool, setTool] = useState<Tool>('keep')
   const [brush, setBrush] = useState(28)
@@ -188,7 +190,7 @@ export function CutStep({ title, photo, initial, subject, baseImage, reference, 
   }
   const togglePreview = () => {
     if (preview) draw()
-    else editor.drawResult(view.current!)
+    else editor.drawLayer(view.current!)
     setPreview(!preview)
   }
   const save = async () => {

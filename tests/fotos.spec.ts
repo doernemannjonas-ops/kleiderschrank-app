@@ -99,6 +99,8 @@ test('eigene Fotos: hinzufügen, anziehen, Variante, korrigieren, löschen', asy
   await paint(page, [[0.5, 0.3], [0.5, 0.38]])
   await button(page, 'Speichern').click()
   await expect(layer).toHaveAttribute('data-variant', 'in-der-hose')
+  // Gemalt bis knapp 40 %, der Stoff reicht danach unter den Hosenbund
+  expect(await opacityAt(layer, 0.5, 0.42)).toBe(255)
   await button(page, 'Darüber').click()
   await expect(layer).toHaveAttribute('data-variant', 'darueber')
 
