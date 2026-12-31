@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { closeUps, mergeDetails } from './detail'
 import { extendHem } from './hem'
 import { boxBlur, components, resample, tidy } from './grid'
 import { applyShift, headArea, matchHeads, measureHead, placeHead } from './headMatch'
@@ -70,6 +71,43 @@ describe('Erkennung der Kleidungsstücke', () => {
     expect([at(socks, 55, 100), at(socks, 55, 128), at(socks, 55, 137)]).toEqual([1, 1, 0])
     const long = findGarment(person((_, y) => (y < 74 ? WHITE : BLUE)), 'bottoms')
     expect([at(long, 55, 128), at(long, 55, 138)]).toEqual([1, 1])
+  })
+
+  it('entfernt schmale Sockenreste am Saum', () => {
+    // Am linken Bein läuft ein Streifen in Hosenfarbe bis auf den Fuß
+    const mask = findGarment(
+      person((x, y) => (y < 74 ? WHITE : y < 130 || (x > 38 && x < 41 && y < 137) ? BLUE : [150, 150, 150])),
+      'bottoms',
+    )
+    expect([at(mask, 40, 126), at(mask, 40, 134), at(mask, 58, 126), at(mask, 58, 134)]).toEqual([1, 0, 1, 0])
+  })
+
+  it('setzt vergrößerte Ausschnitte ohne Versatz zusammen', () => {
+    const boxes = closeUps(outfit)
+    expect(boxes).toHaveLength(3)
+    expect(boxes[0]!.top).toBeLessThan(10)
+    expect(boxes[2]!.bottom).toBeGreaterThan(140)
+    // Jeder Ausschnitt zeigt dieselbe Person und denselben Verlauf, zusammengesetzt muss beides wieder stimmen
+    const slope = (x: number, y: number) => (x + 0.5) / W / 2 + (y + 0.5) / H / 2
+    const size = 96
+    const cut = (sees: (box: (typeof boxes)[number]) => boolean) =>
+      boxes.map((box) => {
+        const read = (value: (x: number, y: number) => number) =>
+          Float32Array.from({ length: size * size }, (_, i) =>
+            value(box.left + (((i % size) + 0.5) / size) * (box.right - box.left) - 0.5, box.top + ((Math.floor(i / size) + 0.5) / size) * (box.bottom - box.top) - 0.5),
+          )
+        const background = read((x, y) => (sees(box) ? (at(outfit.background, Math.round(x), Math.round(y)) ?? 1) : 1))
+        const map = read(slope)
+        return { box, result: { ...outfit, width: size, height: size, background, face: map, clothes: map, others: map } }
+      })
+    const merged = mergeDetails(outfit, cut(() => true))
+    for (const [x, y] of [[50, 30], [40, 60], [55, 90], [60, 130]] as const) expect(at(merged.clothes, x, y)).toBeCloseTo(slope(x, y), 2)
+    expect(at(merged.clothes, 1, 1)).toBe(at(outfit.clothes, 1, 1)) // außerhalb bleibt alles wie vorher
+
+    // Erkennt der Ausschnitt mit den Beinen niemanden, gilt dort weiter das ganze Bild
+    const blind = mergeDetails(outfit, cut((box) => box !== boxes[2]))
+    expect(at(blind.clothes, 55, 125)).toBe(1)
+    expect(at(blind.background, 55, 125)).toBe(0)
   })
 
   it('findet Schuhe und lässt Haut weg', () => {

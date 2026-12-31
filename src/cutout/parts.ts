@@ -160,6 +160,35 @@ function divide(photo: Uint8ClampedArray, area: Uint8Array, wanted: Uint8Array, 
   return label.map((l) => (l === 1 ? 1 : 0))
 }
 
+/**
+ * Schneidet den Hosensaum gerade ab: Unterhalb der Zeile start entfällt an jedem Bein alles,
+ * was deutlich schmaler ist als das Bein selbst. Das sind Reste der Socken.
+ */
+function straightHem(trousers: Uint8Array, w: number, start: number): Uint8Array {
+  const out = trousers.slice()
+  const runs = (y: number) => {
+    const list: { from: number; to: number }[] = []
+    for (let x = 0; x < w; x++) {
+      if (!out[y * w + x]) continue
+      const from = x
+      while (x < w && out[y * w + x]) x++
+      list.push({ from, to: x })
+    }
+    return list
+  }
+  let legs = runs(start).map((leg) => ({ ...leg, width: leg.to - leg.from }))
+  for (let y = start + 1; y < out.length / w; y++) {
+    const next: typeof legs = []
+    for (const run of runs(y)) {
+      const leg = legs.find((l) => l.from < run.to && run.from < l.to)
+      if (leg && run.to - run.from >= leg.width * 0.7) next.push({ ...run, width: leg.width })
+      else out.fill(0, y * w + run.from, y * w + run.to)
+    }
+    legs = next
+  }
+  return out
+}
+
 /** Endet die Person deutlich über den Füßen des Basisbilds, sind sie auf dem Foto nicht zu sehen. */
 const isCropped = (body: BodyBox, reference?: BodyBox | null) => !!reference && body.bottom < reference.bottom - 0.06
 
@@ -208,6 +237,7 @@ export function findGarment(s: Segmentation, category: Category, reference?: Bod
     // Haben die Füße die Farbe der Hose, reicht sie bis zum Boden und bleibt ganz.
     if (count(feet) > enough / 8 && count(legsAbove) > enough && likeness(photo, feet, legsAbove) < 0.6)
       found = divide(photo, found, legsAbove, feet, w)
+    found = straightHem(found, w, Math.round(top + size * 0.87))
   }
 
   if (category === 'jackets') {

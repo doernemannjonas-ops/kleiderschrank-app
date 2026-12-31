@@ -3,7 +3,7 @@ import { findGarment, isCutOff, measureBody, personMask, type BodyBox } from '..
 import { context, createCanvas, productPicture, toBlob, visibleBounds } from '../../cutout/picture'
 import { applyMask, refineMask } from '../../cutout/refine'
 import { CANVAS, type Category } from '../../domain/types'
-import { segmentPicture } from './segmentPicture'
+import { segmentPerson } from './segmentPicture'
 
 export type Subject = 'person' | Category
 
@@ -65,7 +65,7 @@ export class MaskEditor {
     const ctx = this.start.getContext('2d')!
     ctx.clearRect(0, 0, WIDTH, HEIGHT)
     try {
-      const parts = await segmentPicture(this.photo)
+      const parts = await segmentPerson(this.photo)
       this.body = measureBody(parts)
       const coarse = subject === 'person' ? personMask(parts) : findGarment(parts, subject, reference, this.tucked)
       if (!coarse.includes(1)) return 'empty'
